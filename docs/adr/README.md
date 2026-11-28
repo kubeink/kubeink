@@ -17,5 +17,7 @@ that supersedes the old one and update the status of both.
 | [0006](0006-ports-and-adapters.md) | Ports and adapters | Accepted |
 | [0007](0007-report-storage.md) | Report storage and history | Proposed |
 | [0008](0008-cli-as-kubectl-plugin.md) | A Go CLI that is also a kubectl plugin | Accepted |
+| [0009](0009-no-ui-until-1-0.md) | No user interface until 1.0 | Accepted |
+| [0010](0010-versioned-ai-assistant-configuration.md) | Versioned configuration for AI coding assistants | Accepted |
 
 New records use [template.md](template.md).
