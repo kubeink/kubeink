@@ -20,5 +20,6 @@ that supersedes the old one and update the status of both.
 | [0009](0009-no-ui-until-1-0.md) | No user interface until 1.0 | Accepted |
 | [0010](0010-versioned-ai-assistant-configuration.md) | Versioned configuration for AI coding assistants | Accepted |
 | [0011](0011-automated-releases.md) | Automated releases with release-please | Accepted |
+| [0012](0012-github-main-repository.md) | GitHub as the main repository | Accepted |
 
 New records use [template.md](template.md).
