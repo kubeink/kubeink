@@ -4,6 +4,9 @@
 # Editors
 .idea/
 .vscode/
+*.swp
+*.swo
+*~
 
 # Secrets and credentials
 .env
@@ -14,3 +17,10 @@ kubeconfig
 # Build output
 bin/
 dist/
+Dockerfile.cross
+
+# Go
+*.test
+*.out
+go.work
+go.work.sum
