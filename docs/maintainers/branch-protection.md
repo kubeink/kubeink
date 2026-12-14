@@ -19,9 +19,25 @@ request opened right after the change.
 | Require linear history | Enabled |
 | Require signed commits | Enabled |
 | Require a pull request before merging | 0 required approvals, stale approvals dismissed on new commits, conversations must be resolved, squash is the only merge method |
+| Require status checks to pass | `Lint`, `Unit tests` and `E2E tests`, each from the GitHub Actions app; branches must be up to date before merging; checks are also required on branch creation |
 | Block force pushes | Enabled |
 
-Required status checks will be added when the CI workflow exists.
+## Required status checks
+
+Each required check is the name of a job in `.github/workflows/`:
+
+| Check | Workflow | Job |
+| --- | --- | --- |
+| `Lint` | `lint.yml` | `lint` |
+| `Unit tests` | `test.yml` | `test` |
+| `E2E tests` | `test-e2e.yml` | `test-e2e` |
+
+The checks are bound to the GitHub Actions app, so a status with the same
+name reported by any other source does not satisfy them.
+
+Renaming one of these jobs, or removing its workflow, must update the ruleset
+and this document in the same pull request. Otherwise the ruleset waits for a
+check that never reports, and every pull request is blocked.
 
 ## Pull request settings
 
@@ -41,4 +57,6 @@ Every change reaches `main` through a pull request:
 3. Open a pull request whose title follows
    [Conventional Commits](https://www.conventionalcommits.org/), because it
    becomes the commit message on `main`.
-4. Resolve every conversation and squash-merge.
+4. Wait for the required checks to pass. If `main` has moved on, use
+   **Update branch** and wait for the checks to run again.
+5. Resolve every conversation and squash-merge.
