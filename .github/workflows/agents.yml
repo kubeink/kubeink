@@ -1,0 +1,53 @@
+name: Agents
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  agents:
+    name: Agents
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: agents
+    env:
+      UV_LOCKED: "1"
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+          enable-cache: true
+          cache-dependency-glob: agents/uv.lock
+
+      - name: Install the dependencies
+        run: uv sync
+
+      - name: Check the formatting
+        run: uv run ruff format --check
+
+      - name: Run the linter
+        run: uv run ruff check
+
+      - name: Check the types
+        run: uv run mypy
+
+      - name: Run the tests
+        run: uv run pytest
