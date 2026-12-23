@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
+  "permissions": {
+    "allow": [
+      "Bash(make build)",
+      "Bash(make test)",
+      "Bash(make lint)",
+      "Bash(make lint-fix)",
+      "Bash(make lint-config)",
+      "Bash(make fmt)",
+      "Bash(make vet)",
+      "Bash(make manifests)",
+      "Bash(make generate)",
+      "Bash(make manifests generate)",
+      "Bash(go build *)",
+      "Bash(go test *)",
+      "Bash(go vet *)",
+      "Bash(go mod tidy)",
+      "Bash(go mod tidy -diff)",
+      "Bash(uv sync)",
+      "Bash(uv lock --check)",
+      "Bash(uv run ruff *)",
+      "Bash(uv run mypy *)",
+      "Bash(uv run pytest *)",
+      "Bash(pre-commit run *)"
+    ],
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(gh *)",
+      "Bash(make test-e2e)",
+      "Bash(make run *)",
+      "Bash(make install *)",
+      "Bash(make uninstall *)",
+      "Bash(make deploy *)",
+      "Bash(make undeploy *)",
+      "Bash(make build-installer *)",
+      "Bash(make docker-build *)",
+      "Bash(make docker-push *)",
+      "Bash(kubectl *)",
+      "Bash(kind *)",
+      "Bash(helm *)",
+      "Bash(docker *)",
+      "Bash(go get *)",
+      "Bash(go install *)",
+      "Bash(uv add *)",
+      "Bash(uv remove *)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.kubeconfig)",
+      "Read(**/kubeconfig)",
+      "Read(~/.kube/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/gh/**)",
+      "Edit(**/zz_generated.*.go)",
+      "Edit(/config/crd/bases/**)",
+      "Edit(/config/rbac/role.yaml)",
+      "Edit(/config/webhook/manifests.yaml)",
+      "Edit(/PROJECT)",
+      "Edit(/go.sum)",
+      "Edit(/agents/uv.lock)"
+    ]
+  }
+}
