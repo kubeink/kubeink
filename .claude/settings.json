@@ -67,7 +67,23 @@
       "Edit(/config/webhook/manifests.yaml)",
       "Edit(/PROJECT)",
       "Edit(/go.sum)",
-      "Edit(/agents/uv.lock)"
+      "Edit(/agents/uv.lock)",
+      "Edit(/.claude/hooks/**)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/format-and-check.py",
+            "args": [],
+            "timeout": 60
+          }
+        ]
+      }
     ]
   }
 }
