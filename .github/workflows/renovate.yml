@@ -40,4 +40,8 @@ jobs:
           RENOVATE_GIT_AUTHOR: kubeink-renovate[bot] <373614091+kubeink-renovate[bot]@users.noreply.github.com>
           RENOVATE_ONBOARDING: "false"
           RENOVATE_REQUIRE_CONFIG: required
+          # Post-upgrade commands allowed to run, matched after templating. Only
+          # the script in hack/, for the dependencies it supports and a plain
+          # version, so a change to renovate.json cannot run anything else.
+          RENOVATE_ALLOWED_COMMANDS: '["^hack/renovate-post-upgrade\\.sh (astral-sh/uv|kubernetes-sigs/kind) v?[0-9]+\\.[0-9]+\\.[0-9]+$"]'
           LOG_LEVEL: info

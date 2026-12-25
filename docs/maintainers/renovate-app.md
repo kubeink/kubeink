@@ -65,6 +65,25 @@ Dependabot alerts stay enabled as an independent source of vulnerability
 reports. Dependabot security updates are disabled, because Renovate opens
 those pull requests and two bots would duplicate them.
 
+## Post-upgrade commands
+
+Some pins need more than a new version: the checksum of a downloaded binary,
+or a version range derived from the new version. After updating uv in
+`setup-uv` or kind in `test-e2e.yml`, Renovate runs
+`hack/renovate-post-upgrade.sh`, which reads the checksum that each project
+publishes next to its release assets and writes it, together with
+`required-version` and the `uv_build` requirement for uv.
+
+Renovate only runs commands that match `RENOVATE_ALLOWED_COMMANDS` in
+`renovate.yml`. That is global configuration, set by the workflow and not by
+`.github/renovate.json`, so a pull request that changes the Renovate
+configuration cannot make Renovate run any other command. The pattern accepts
+only that script, the two dependencies it supports and a plain version.
+
+To test the script locally, run it in the same Renovate image that the
+workflow uses, with the version that is already pinned. It should leave the
+working tree unchanged.
+
 ## Rotating the private key
 
 1. In the App settings, open **Credentials**, then **Key pairs**, and
