@@ -66,6 +66,9 @@ Never edit these by hand. Change the source and regenerate:
   `make manifests`.
 - `PROJECT`: maintained by the `kubebuilder` CLI.
 - `go.sum`: with `go mod tidy`. `agents/uv.lock`: with `uv add` or `uv lock`.
+- `CHANGELOG.md`, `.release-please-manifest.json` and the `version` field in
+  `agents/pyproject.toml`: written by release-please in the release pull
+  request (ADR 0013).
 
 `make build-installer` rewrites `config/manager/kustomization.yaml` with the
 image it was given and writes `dist/install.yaml`. Do not commit either.

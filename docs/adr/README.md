@@ -1,8 +1,4 @@
-# Architecture Decision Records
-
-This directory records the significant architecture decisions of kubeink,
-following the format described by Michael Nygard in
-[Documenting Architecture Decisions](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions).
+# Architecture decision records
 
 A record is immutable once accepted. To change a decision, add a new record
 that supersedes the old one and update the status of both.
@@ -21,5 +17,6 @@ that supersedes the old one and update the status of both.
 | [0010](0010-versioned-ai-assistant-configuration.md) | Versioned configuration for AI coding assistants | Accepted |
 | [0011](0011-automated-releases.md) | Automated releases with release-please | Accepted |
 | [0012](0012-github-main-repository.md) | GitHub as the main repository | Accepted |
+| [0013](0013-single-version.md) | One version for the whole repository | Accepted |
 
 New records use [template.md](template.md).
