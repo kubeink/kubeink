@@ -19,7 +19,7 @@ request opened right after the change.
 | Require linear history | Enabled |
 | Require signed commits | Enabled |
 | Require a pull request before merging | 0 required approvals, stale approvals dismissed on new commits, conversations must be resolved, squash is the only merge method |
-| Require status checks to pass | `Lint`, `Unit tests`, `E2E tests`, `Agents` and `PR title`, each from the GitHub Actions app; branches must be up to date before merging; checks are also required on branch creation |
+| Require status checks to pass | `Lint`, `Unit tests`, `E2E tests`, `Agents`, `PR title` and `Images`, each from the GitHub Actions app; branches must be up to date before merging; checks are also required on branch creation |
 | Block force pushes | Enabled |
 
 ## Required status checks
@@ -33,6 +33,7 @@ Each required check is the name of a job in `.github/workflows/`:
 | `E2E tests` | `test-e2e.yml` | `test-e2e` |
 | `Agents` | `agents.yml` | `agents` |
 | `PR title` | `pr-title.yml` | `pr-title` |
+| `Images` | `images.yml` | `images` |
 
 The checks are bound to the GitHub Actions app, so a status with the same
 name reported by any other source does not satisfy them.
@@ -49,6 +50,11 @@ blocks the merge.
 in `.pre-commit-config.yaml`, that checks commit messages locally. Pull
 request titles become the commit messages on `main`, and release-please reads
 them to choose the next version.
+
+`Images` is a summary job. It waits for the build of every image on every
+platform and fails unless all of them succeeded. The ruleset requires it
+instead of each matrix job, so adding an image or a platform does not change
+the ruleset.
 
 ## Pull request settings
 
