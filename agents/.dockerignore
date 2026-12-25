@@ -1,0 +1,8 @@
+# Ignore everything by default and re-include only what the image needs.
+**
+!.python-version
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+**/__pycache__
