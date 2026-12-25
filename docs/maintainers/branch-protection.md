@@ -19,7 +19,7 @@ request opened right after the change.
 | Require linear history | Enabled |
 | Require signed commits | Enabled |
 | Require a pull request before merging | 0 required approvals, stale approvals dismissed on new commits, conversations must be resolved, squash is the only merge method |
-| Require status checks to pass | `Lint`, `Unit tests`, `E2E tests` and `Agents`, each from the GitHub Actions app; branches must be up to date before merging; checks are also required on branch creation |
+| Require status checks to pass | `Lint`, `Unit tests`, `E2E tests`, `Agents` and `PR title`, each from the GitHub Actions app; branches must be up to date before merging; checks are also required on branch creation |
 | Block force pushes | Enabled |
 
 ## Required status checks
@@ -32,6 +32,7 @@ Each required check is the name of a job in `.github/workflows/`:
 | `Unit tests` | `test.yml` | `test` |
 | `E2E tests` | `test-e2e.yml` | `test-e2e` |
 | `Agents` | `agents.yml` | `agents` |
+| `PR title` | `pr-title.yml` | `pr-title` |
 
 The checks are bound to the GitHub Actions app, so a status with the same
 name reported by any other source does not satisfy them.
@@ -43,6 +44,11 @@ check that never reports, and every pull request is blocked.
 Required workflows run on every pull request, without path filters. A
 workflow that skips a pull request never reports its check, and the ruleset
 blocks the merge.
+
+`PR title` runs the same `conventional-pre-commit` hook, at the version pinned
+in `.pre-commit-config.yaml`, that checks commit messages locally. Pull
+request titles become the commit messages on `main`, and release-please reads
+them to choose the next version.
 
 ## Pull request settings
 
