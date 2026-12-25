@@ -1,0 +1,70 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:best-practices"],
+  "semanticCommits": "enabled",
+  "timezone": "Europe/Madrid",
+  "schedule": ["* 0-5 * * 1"],
+  "labels": ["dependencies"],
+  "pre-commit": {
+    "enabled": true
+  },
+  "postUpdateOptions": ["gomodTidy"],
+  "packageRules": [
+    {
+      "description": "Wait three days before proposing a release, so a broken or compromised one can be pulled first.",
+      "matchDatasources": ["github-tags", "github-releases", "go", "pypi"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "The final stage of each Dockerfile is what we ship, so its updates are fixes and reach the changelog.",
+      "matchManagers": ["dockerfile"],
+      "matchDepTypes": ["final"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "Runtime dependencies of kubeink-agents are shipped too.",
+      "matchManagers": ["pep621"],
+      "matchDepTypes": ["project.dependencies"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "The go directive is the minimum language version. It changes on purpose, not with every release.",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["golang"],
+      "enabled": false
+    },
+    {
+      "description": "The Go toolchain in go.mod and the golang builder image move together.",
+      "matchDepNames": ["go", "golang"],
+      "groupName": "Go toolchain"
+    },
+    {
+      "description": "The Python version and the python images move together.",
+      "matchDepNames": ["python"],
+      "groupName": "Python"
+    },
+    {
+      "description": "Kubernetes libraries and controller-runtime follow the Kubebuilder scaffold.",
+      "matchPackageNames": ["k8s.io/**", "sigs.k8s.io/**"],
+      "groupName": "Kubernetes"
+    },
+    {
+      "description": "New minor and major versions of Go, Python and the Kubernetes libraries are a decision, not a routine update.",
+      "matchDepNames": ["go", "golang", "python"],
+      "matchUpdateTypes": ["major", "minor"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "New minor and major versions of Go, Python and the Kubernetes libraries are a decision, not a routine update.",
+      "matchPackageNames": ["k8s.io/**", "sigs.k8s.io/**"],
+      "matchUpdateTypes": ["major", "minor"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "uv is also pinned, with a checksum, in workflows and in required-version. Until Renovate updates those too, uv updates wait for approval and are completed by hand.",
+      "matchDepNames": ["ghcr.io/astral-sh/uv", "uv_build", "uv-build"],
+      "groupName": "uv",
+      "dependencyDashboardApproval": true
+    }
+  ]
+}
