@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:best-practices"],
+  "extends": ["config:best-practices", "customManagers:githubActionsVersions"],
   "semanticCommits": "enabled",
   "timezone": "Europe/Madrid",
   "schedule": ["* 0-5 * * 1"],
@@ -61,9 +61,28 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "uv is pinned in the agents image, in build-system.requires and in setup-uv (astral-sh/uv), where it also has a checksum, and in required-version. Until Renovate updates the checksum and required-version too, uv updates wait for approval and are completed by hand.",
-      "matchDepNames": ["ghcr.io/astral-sh/uv", "uv_build", "uv-build", "astral-sh/uv"],
-      "groupName": "uv",
+      "description": "uv is pinned in the agents image and in setup-uv (astral-sh/uv). hack/renovate-post-upgrade.sh updates the rest: the setup-uv checksum, required-version and the uv_build requirement.",
+      "matchDepNames": ["ghcr.io/astral-sh/uv", "astral-sh/uv"],
+      "groupName": "uv"
+    },
+    {
+      "description": "hack/renovate-post-upgrade.sh writes the uv_build requirement together with required-version, so Renovate does not update it on its own.",
+      "matchDepNames": ["uv_build", "uv-build"],
+      "enabled": false
+    },
+    {
+      "description": "Renovate cannot compute checksums or version ranges derived from a new version. This script does, from the files each project publishes with its releases.",
+      "matchDepNames": ["astral-sh/uv", "kubernetes-sigs/kind"],
+      "postUpgradeTasks": {
+        "commands": ["hack/renovate-post-upgrade.sh {{{depName}}} {{{newVersion}}}"],
+        "fileFilters": [".github/workflows/*.yml", "agents/pyproject.toml"],
+        "executionMode": "update"
+      }
+    },
+    {
+      "description": "New minor and major versions of uv and kind can change behaviour: uv is still 0.x, and each kind release changes the Kubernetes version of the e2e cluster.",
+      "matchDepNames": ["ghcr.io/astral-sh/uv", "astral-sh/uv", "kubernetes-sigs/kind"],
+      "matchUpdateTypes": ["major", "minor"],
       "dependencyDashboardApproval": true
     },
     {
