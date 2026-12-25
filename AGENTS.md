@@ -104,9 +104,10 @@ image it was given and writes `dist/install.yaml`. Do not commit either.
   `agents/pyproject.toml`, tool versions in the `Makefile` or pinned versions
   in `.pre-commit-config.yaml` unless asked.
 - GitHub Actions are pinned to a full commit SHA with the version in a
-  comment (`uses: owner/action@<sha> # vX.Y.Z`). Never pin to a tag or a
-  branch. Downloaded binaries are verified against a checksum kept in the
-  workflow.
+  comment (`uses: owner/action@<sha> # vX.Y.Z`). Container base images are
+  pinned by tag and digest (`image:tag@sha256:<digest>`). Never pin to a tag
+  or a branch alone. Downloaded binaries are verified against a checksum kept
+  in the workflow.
 - Required workflows run on every pull request. Never add path filters to
   them.
 - Never disable, skip or weaken a linter, test, hook or CI check to make it
