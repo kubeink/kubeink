@@ -61,9 +61,14 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "uv is also pinned, with a checksum, in workflows and in required-version. Until Renovate updates those too, uv updates wait for approval and are completed by hand.",
-      "matchDepNames": ["ghcr.io/astral-sh/uv", "uv_build", "uv-build"],
+      "description": "uv is pinned in the agents image, in build-system.requires and in setup-uv (astral-sh/uv), where it also has a checksum, and in required-version. Until Renovate updates the checksum and required-version too, uv updates wait for approval and are completed by hand.",
+      "matchDepNames": ["ghcr.io/astral-sh/uv", "uv_build", "uv-build", "astral-sh/uv"],
       "groupName": "uv",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Moving the runners to a new Ubuntu release is a decision, and new releases start as previews on GitHub.",
+      "matchDepNames": ["ubuntu"],
       "dependencyDashboardApproval": true
     }
   ]
