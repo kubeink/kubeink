@@ -1,0 +1,83 @@
+name: Images
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.image }} (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - kubeink-controller
+          - kubeink-agents
+        platform:
+          - linux/amd64
+          - linux/arm64
+        include:
+          - image: kubeink-controller
+            context: .
+            smoke-arg: --help
+          - image: kubeink-agents
+            context: agents
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    env:
+      IMAGE: ${{ matrix.image }}:ci
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          CONTEXT: ${{ matrix.context }}
+        run: docker build --platform "$PLATFORM" --tag "$IMAGE" "$CONTEXT"
+
+      - name: Check that the image runs as a non-root user
+        run: |
+          user="$(docker image inspect --format '{{.Config.User}}' "$IMAGE")"
+          if [ "$user" != "65532:65532" ]; then
+            echo "::error::$IMAGE runs as '$user', expected 65532:65532"
+            exit 1
+          fi
+
+      - name: Run the image
+        env:
+          SMOKE_ARG: ${{ matrix.smoke-arg }}
+        run: docker run --rm "$IMAGE" ${SMOKE_ARG:+"$SMOKE_ARG"}
+
+  images:
+    name: Images
+    if: always()
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check that every image built
+        env:
+          RESULT: ${{ needs.build.result }}
+        run: |
+          if [ "$RESULT" != "success" ]; then
+            echo "::error::At least one image build did not succeed (result: $RESULT)"
+            exit 1
+          fi
