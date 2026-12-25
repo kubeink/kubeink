@@ -1,0 +1,43 @@
+name: Renovate
+
+on:
+  schedule:
+    # Every hour, at an odd minute to avoid the load at the top of the hour.
+    # The schedule in .github/renovate.json decides when pull requests open;
+    # hourly runs keep them rebased and pick up approvals from the dashboard.
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    name: Renovate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: renovate
+    steps:
+      - name: Create a token for the Renovate app
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+
+      - name: Run Renovate
+        uses: renovatebot/github-action@6207c0d561960041bfbfef7521f6603c895b286a # v48.0.4
+        with:
+          renovate-image: ghcr.io/renovatebot/renovate:45.52.0@sha256:3d0dc5c3bd2a87dec65df7c7077b3f11d4218454db54036dedbbb47f5ec552d9
+          token: ${{ steps.app-token.outputs.token }}
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_PLATFORM_COMMIT: enabled
+          RENOVATE_USERNAME: kubeink-renovate[bot]
+          RENOVATE_GIT_AUTHOR: kubeink-renovate[bot] <373614091+kubeink-renovate[bot]@users.noreply.github.com>
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_REQUIRE_CONFIG: required
+          LOG_LEVEL: info
