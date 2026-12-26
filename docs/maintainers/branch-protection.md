@@ -19,7 +19,7 @@ request opened right after the change.
 | Require linear history | Enabled |
 | Require signed commits | Enabled |
 | Require a pull request before merging | 0 required approvals, stale approvals dismissed on new commits, conversations must be resolved, squash is the only merge method |
-| Require status checks to pass | `Lint`, `Unit tests`, `E2E tests`, `Agents`, `PR title` and `Images`, each from the GitHub Actions app; branches must be up to date before merging; checks are also required on branch creation |
+| Require status checks to pass | `Lint`, `Unit tests`, `E2E tests`, `Agents`, `PR title`, `Images` and `Vulnerabilities`, each from the GitHub Actions app; branches must be up to date before merging; checks are also required on branch creation |
 | Block force pushes | Enabled |
 
 ## Required status checks
@@ -34,6 +34,7 @@ Each required check is the name of a job in `.github/workflows/`:
 | `Agents` | `agents.yml` | `agents` |
 | `PR title` | `pr-title.yml` | `pr-title` |
 | `Images` | `images.yml` | `images` |
+| `Vulnerabilities` | `vulncheck.yml` | `vulncheck` |
 
 The checks are bound to the GitHub Actions app, so a status with the same
 name reported by any other source does not satisfy them.
@@ -55,6 +56,12 @@ them to choose the next version.
 platform and fails unless all of them succeeded. The ruleset requires it
 instead of each matrix job, so adding an image or a platform does not change
 the ruleset.
+
+`Vulnerabilities` runs govulncheck, which fails only for known vulnerabilities
+that the code can actually reach, in dependencies or in the Go standard
+library. It also runs every day on `main`, because a vulnerability can be
+published without any change to the code. While it fails, every pull request
+is blocked until the vulnerable dependency or Go toolchain is updated.
 
 ## Pull request settings
 
