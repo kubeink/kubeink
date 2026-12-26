@@ -2,7 +2,7 @@
 # Base images are pinned by tag and digest. The digest is what Docker uses; the
 # tag tells people which version it is. Update both together.
 # Override BASE_IMAGE to build from another registry, e.g. docker.io/library/golang:1.27.4
-ARG BASE_IMAGE=golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5
+ARG BASE_IMAGE=golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a
 FROM ${BASE_IMAGE} AS builder
 ARG TARGETOS
 ARG TARGETARCH
