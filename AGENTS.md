@@ -43,6 +43,8 @@ Run Go commands from the repository root:
 - Unit tests: `make test` (uses envtest, a real API server and etcd)
 - Lint: `make lint` (golangci-lint with the logcheck plugin; slow on first
   run). Fix what it can: `make lint-fix`
+- Known vulnerabilities that the Go code can reach: `make vulncheck`
+  (govulncheck)
 - Regenerate code and manifests after changing API types or markers:
   `make manifests generate`
 - End-to-end tests: `make test-e2e`. It creates its own kind cluster
