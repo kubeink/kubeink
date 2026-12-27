@@ -1,34 +1,33 @@
 {
-  "name": "Kubebuilder DevContainer",
-  "image": "golang:1.27.5",
+  "name": "kubeink",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
   "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+    "ghcr.io/devcontainers/features/common-utils:2.7.2": {
+      "username": "vscode",
+      "upgradePackages": false,
+      "installZsh": false,
+      "installOhMyZsh": false,
+      "installOhMyZshConfig": false
+    },
+    "ghcr.io/devcontainers/features/docker-in-docker:4.1.4": {
       "moby": false,
       "dockerDefaultAddressPool": "base=172.30.0.0/16,size=24"
-    },
-    "ghcr.io/devcontainers/features/git:1": {},
-    "ghcr.io/devcontainers/features/common-utils:2": {
-      "upgradePackages": true
     }
   },
-
-  "runArgs": ["--privileged", "--init"],
-
+  "init": true,
+  "remoteUser": "vscode",
   "customizations": {
     "vscode": {
-      "settings": {
-        "terminal.integrated.shell.linux": "/bin/bash"
-      },
       "extensions": [
+        "golang.go",
+        "ms-python.python",
+        "charliermarsh.ruff",
         "ms-kubernetes-tools.vscode-kubernetes-tools",
         "ms-azuretools.vscode-docker"
       ]
     }
   },
-
-  "remoteEnv": {
-    "GO111MODULE": "on"
-  },
-
-  "onCreateCommand": "bash .devcontainer/post-install.sh"
+  "postCreateCommand": "bash .devcontainer/post-create.sh"
 }

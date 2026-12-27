@@ -2,6 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:best-practices",
+    "customManagers:dockerfileVersions",
     "customManagers:githubActionsVersions",
     "customManagers:makefileVersions"
   ],
@@ -42,13 +43,18 @@
       "semanticCommitType": "fix"
     },
     {
+      "description": "The dev container is not shipped, so its updates are chores even in the final stage of its Dockerfile.",
+      "matchFileNames": [".devcontainer/**"],
+      "semanticCommitType": "chore"
+    },
+    {
       "description": "The go directive is the minimum language version. It changes on purpose, not with every release.",
       "matchManagers": ["gomod"],
       "matchDepTypes": ["golang"],
       "enabled": false
     },
     {
-      "description": "The Go toolchain in go.mod and the golang builder image move together.",
+      "description": "The Go toolchain in go.mod and the golang images move together.",
       "matchDepNames": ["go", "golang"],
       "groupName": "Go toolchain"
     },
@@ -68,6 +74,11 @@
       "groupName": "golangci-lint"
     },
     {
+      "description": "kind is pinned in the e2e workflow, as a GitHub release, and in the dev container, as a Go module.",
+      "matchDepNames": ["kubernetes-sigs/kind", "sigs.k8s.io/kind"],
+      "groupName": "kind"
+    },
+    {
       "description": "New minor and major versions of Go, Python and the Kubernetes libraries are a decision, not a routine update.",
       "matchDepNames": ["go", "golang", "python"],
       "matchUpdateTypes": ["major", "minor"],
@@ -80,7 +91,13 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "uv is pinned in the agents image and in setup-uv (astral-sh/uv). hack/renovate-post-upgrade.sh updates the rest: the setup-uv checksum, required-version and the uv_build requirement.",
+      "description": "kubectl follows the Kubernetes minor version, and kubebuilder the scaffold, so their new minor and major versions are a decision too.",
+      "matchDepNames": ["registry.k8s.io/kubectl", "sigs.k8s.io/kubebuilder/v4"],
+      "matchUpdateTypes": ["major", "minor"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "uv is pinned in the agents and dev container images and in setup-uv (astral-sh/uv). hack/renovate-post-upgrade.sh updates the rest: the setup-uv checksum, required-version and the uv_build requirement.",
       "matchDepNames": ["ghcr.io/astral-sh/uv", "astral-sh/uv"],
       "groupName": "uv"
     },
@@ -100,7 +117,7 @@
     },
     {
       "description": "New minor and major versions of uv and kind can change behaviour: uv is still 0.x, and each kind release changes the Kubernetes version of the e2e cluster.",
-      "matchDepNames": ["ghcr.io/astral-sh/uv", "astral-sh/uv", "kubernetes-sigs/kind"],
+      "matchDepNames": ["ghcr.io/astral-sh/uv", "astral-sh/uv", "kubernetes-sigs/kind", "sigs.k8s.io/kind"],
       "matchUpdateTypes": ["major", "minor"],
       "dependencyDashboardApproval": true
     },
