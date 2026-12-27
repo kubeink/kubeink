@@ -1,0 +1,86 @@
+name: Dev container
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .devcontainer/**
+      - .github/workflows/devcontainer.yml
+      - .pre-commit-config.yaml
+      - agents/.python-version
+      - agents/pyproject.toml
+      - agents/uv.lock
+  pull_request:
+    paths:
+      - .devcontainer/**
+      - .github/workflows/devcontainer.yml
+      - .pre-commit-config.yaml
+      - agents/.python-version
+      - agents/pyproject.toml
+      - agents/uv.lock
+  schedule:
+    # Every Monday, so a change upstream (a feature or an apt package) that
+    # breaks the dev container shows up even when nothing here changes.
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  devcontainer:
+    name: Dev container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=npm depName=@devcontainers/cli
+      DEVCONTAINER_CLI_VERSION: 0.93.0
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install the Dev Container CLI
+        run: npm install --global "@devcontainers/cli@${DEVCONTAINER_CLI_VERSION}"
+
+      - name: Create the dev container
+        run: devcontainer up --workspace-folder .
+
+      - name: Check the user and the tools
+        run: |
+          devcontainer exec --workspace-folder . bash -euo pipefail -c '
+            test "$(id -un)" = vscode
+            go version
+            kind version
+            kubebuilder version
+            kubectl version --client
+            uv --version
+            pre-commit --version
+          '
+
+      - name: Check Docker inside the dev container
+        run: |
+          devcontainer exec --workspace-folder . bash -euo pipefail -c '
+            timeout 60 bash -c "until docker info >/dev/null 2>&1; do sleep 2; done"
+            docker version
+          '
+
+      - name: Check what post-create.sh set up
+        run: |
+          devcontainer exec --workspace-folder . bash -euo pipefail -c '
+            test -f .git/hooks/pre-commit
+            test -d agents/.venv
+          '
