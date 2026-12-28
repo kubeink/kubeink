@@ -1,5 +1,7 @@
 # kubeink
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/kubeink/kubeink/badge)](https://scorecard.dev/viewer/?uri=github.com/kubeink/kubeink)
+
 **AI-written status reports for Kubernetes and OpenShift clusters, with privacy by design.**
 
 > [!WARNING]
