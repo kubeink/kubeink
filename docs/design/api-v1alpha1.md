@@ -23,9 +23,12 @@ that are planned but not yet part of the API are listed under
 - Every field has one writer. The controller writes the spec of a
   `ClusterReport` and the status of a `ReportProfile`; the agents write the
   status of a `ClusterReport` with server-side apply (ADR 0002).
-- Validation is declared in the CRD, with OpenAPI rules and CEL expressions,
-  so that invalid objects are rejected by the API server and no webhook is
-  needed.
+- What can be expressed in the CRD schema and in CEL is rejected by the API
+  server, so no webhook is needed. Checks that need code, such as parsing a
+  cron expression or looking up a time zone, are made by the controller and
+  reported in a condition, as Kubernetes does for `CronJob`.
+- Both kinds belong to the `kubeink` category, so `kubectl get kubeink` lists
+  them together.
 
 ## ReportProfile
 
@@ -50,19 +53,25 @@ spec:
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `schedule` | string | Yes | | Standard five-field cron expression, as in a `CronJob`. Each scheduled time triggers one report. |
+| `schedule` | string | Yes | | Standard five-field cron expression, as in a `CronJob`, or a macro such as `@monthly`. Each scheduled time triggers one report. |
 | `timeZone` | string | No | `Etc/UTC` | IANA time zone in which `schedule` is evaluated. |
 | `suspend` | bool | No | `false` | When `true`, no new reports are created. Existing reports are not affected. |
 | `reportHistoryLimit` | int32 | No | `12` | Number of `ClusterReport` objects of this profile to keep, from 1 to 100. Older ones are deleted. |
 
-Validation:
+Rejected by the API server:
 
-- The profile name is at most 52 characters, so that report names fit in 63
-  characters.
-- `schedule` is a valid five-field cron expression. Macros such as `@monthly`
-  are accepted; seconds and the `CRON_TZ=` prefix are not, because the time
-  zone has its own field.
-- `timeZone` is a valid IANA name.
+- A profile name longer than 52 characters, so that report names fit in 63.
+- An empty `schedule`, one longer than 100 characters, or one that starts
+  with `CRON_TZ=` or `TZ=`, because the time zone has its own field.
+- An empty `timeZone`, or one longer than 64 characters.
+- A `reportHistoryLimit` outside 1 to 100.
+
+Reported by the controller in the `Ready` condition, with reason
+`InvalidSpec`:
+
+- A `schedule` that is not a valid cron expression or macro. Seconds are not
+  supported.
+- A `timeZone` that is not in the time zone database.
 
 ### Status
 
@@ -70,15 +79,15 @@ Validation:
 | --- | --- | --- |
 | `observedGeneration` | int64 | Generation of the spec the controller last acted on. |
 | `lastScheduleTime` | Time | Scheduled time of the most recent report created. |
-| `nextScheduleTime` | Time | Next scheduled time, or empty while suspended. |
+| `nextScheduleTime` | Time | Next scheduled time, or empty while suspended or invalid. |
 | `lastReportName` | string | Name of the most recent `ClusterReport`. |
 | `conditions` | []Condition | See below. |
 
 Conditions:
 
-- `Ready`: `True` when the spec is valid and the profile is scheduled.
-  `False` with reason `Suspended` while suspended, or `InvalidSpec` with a
-  message when the spec cannot be scheduled.
+- `Ready`: `True` with reason `Scheduled` when the spec is valid and the
+  profile is scheduled. `False` with reason `Suspended` while suspended, or
+  `InvalidSpec` with a message when the spec cannot be scheduled.
 
 ### Behaviour
 
@@ -130,10 +139,12 @@ spec:
 | `period.start` | Time | Yes | Start of the period the report covers, inclusive. |
 | `period.end` | Time | Yes | End of the period the report covers, exclusive. |
 
-Validation:
+Rejected by the API server:
 
-- The whole spec is immutable once created.
-- `period.end` is after `period.start`.
+- Any change to the spec after creation.
+- An empty `profileName`, or one longer than 52 characters.
+- A `trigger` other than `Schedule`.
+- A `period.end` that is not after `period.start`.
 
 ### Status
 
