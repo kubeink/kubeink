@@ -11,6 +11,7 @@ on:
       - agents/.python-version
       - agents/pyproject.toml
       - agents/uv.lock
+      - hack/devcontainer-cli/**
   pull_request:
     paths:
       - .devcontainer/**
@@ -19,6 +20,7 @@ on:
       - agents/.python-version
       - agents/pyproject.toml
       - agents/uv.lock
+      - hack/devcontainer-cli/**
   schedule:
     # Every Monday, so a change upstream (a feature or an apt package) that
     # breaks the dev container shows up even when nothing here changes.
@@ -38,9 +40,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-    env:
-      # renovate: datasource=npm depName=@devcontainers/cli
-      DEVCONTAINER_CLI_VERSION: 0.93.0
     steps:
       - name: Clone the code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -53,8 +52,12 @@ jobs:
           node-version: "24"
           package-manager-cache: false
 
+      # npm ci installs exactly the packages and hashes in package-lock.json.
       - name: Install the Dev Container CLI
-        run: npm install --global "@devcontainers/cli@${DEVCONTAINER_CLI_VERSION}"
+        run: npm ci --prefix hack/devcontainer-cli
+
+      - name: Add the Dev Container CLI to the path
+        run: echo "$GITHUB_WORKSPACE/hack/devcontainer-cli/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Create the dev container
         run: devcontainer up --workspace-folder .

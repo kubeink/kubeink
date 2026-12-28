@@ -63,6 +63,22 @@ library. It also runs every day on `main`, because a vulnerability can be
 published without any change to the code. While it fails, every pull request
 is blocked until the vulnerable dependency or Go toolchain is updated.
 
+## Approvals
+
+The ruleset requires no approvals, no code owner review and no approval of
+the last push. OpenSSF Scorecard scores this down in its Branch-Protection and
+Code-Review checks, and the gap is accepted on purpose.
+
+kubeink has one active maintainer. GitHub does not let authors approve their
+own pull requests, so requiring an approval would block every change, and
+approving from a second account would satisfy the rule without the
+independent review it stands for. Until then, the required checks are the
+gate: every change is signed, linted, tested, scanned for vulnerabilities and
+built before it reaches `main`.
+
+When a second maintainer reviews changes regularly, require one approval from
+a code owner, with approval of the last push, and add a `CODEOWNERS` file.
+
 ## Pull request settings
 
 Configured in **Settings** → **General** → **Pull Requests**:
