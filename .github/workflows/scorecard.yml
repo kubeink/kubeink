@@ -1,0 +1,62 @@
+name: Scorecard
+
+on:
+  # For the Branch-Protection check. Scorecard only supports the default branch.
+  branch_protection_rule:
+  # Keeps the Maintained check up to date.
+  schedule:
+    - cron: "15 14 * * 0"
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+# Blocks all cache access, as in the official example of scorecard-action.
+cache-mode: none
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Scorecard only supports the default branch.
+    if: ${{ github.event.repository.default_branch == github.ref_name }}
+    permissions:
+      # Upload the SARIF file to code scanning.
+      security-events: write
+      # Sign the results published to api.scorecard.dev.
+      id-token: write
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Run the analysis
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+          # Fail if the Scorecard API rejects the results, instead of only
+          # warning, so a broken workflow restriction does not go unnoticed.
+          fail_on_publish_error: true
+
+      - name: Upload the results as an artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SARIF file
+          path: results.sarif
+          retention-days: 5
+
+      - name: Upload the results to code scanning
+        if: ${{ always() }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: results.sarif
