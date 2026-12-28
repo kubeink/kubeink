@@ -8,4 +8,21 @@ layout:
 - go.kubebuilder.io/v4
 projectName: kubeink
 repo: github.com/kubeink/kubeink
+resources:
+- api:
+    crdVersion: v1
+    namespaced: true
+  domain: org
+  group: kubeink
+  kind: ReportProfile
+  path: github.com/kubeink/kubeink/api/v1alpha1
+  version: v1alpha1
+- api:
+    crdVersion: v1
+    namespaced: true
+  domain: org
+  group: kubeink
+  kind: ClusterReport
+  path: github.com/kubeink/kubeink/api/v1alpha1
+  version: v1alpha1
 version: "3"
