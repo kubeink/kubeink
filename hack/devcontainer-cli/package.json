@@ -1,0 +1,8 @@
+{
+  "name": "kubeink-devcontainer-cli",
+  "private": true,
+  "description": "Dev Container CLI used by the devcontainer workflow, pinned by its lockfile.",
+  "devDependencies": {
+    "@devcontainers/cli": "0.93.0"
+  }
+}
