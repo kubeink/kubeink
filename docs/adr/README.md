@@ -19,5 +19,6 @@ that supersedes the old one and update the status of both.
 | [0012](0012-github-main-repository.md) | GitHub as the main repository | Accepted |
 | [0013](0013-single-version.md) | One version for the whole repository | Accepted |
 | [0014](0014-dependency-updates-with-renovate.md) | Dependency updates with Renovate | Accepted |
+| [0015](0015-namespaced-resources.md) | Namespaced custom resources | Accepted |
 
 New records use [template.md](template.md).
