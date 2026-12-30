@@ -43,7 +43,8 @@ const (
 // validProfile returns a ReportProfile that the API server accepts.
 func validProfile(name string) *kubeinkv1alpha1.ReportProfile {
 	return &kubeinkv1alpha1.ReportProfile{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNamespace},
+		Name:      name,
+		Namespace: testNamespace,
 		Spec: kubeinkv1alpha1.ReportProfileSpec{
 			Schedule: "0 6 1 * *",
 		},
@@ -54,7 +55,8 @@ func validProfile(name string) *kubeinkv1alpha1.ReportProfile {
 func validReport(name string) *kubeinkv1alpha1.ClusterReport {
 	start := time.Date(2025, time.December, 1, 5, 0, 0, 0, time.UTC)
 	return &kubeinkv1alpha1.ClusterReport{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNamespace},
+		Name:      name,
+		Namespace: testNamespace,
 		Spec: kubeinkv1alpha1.ClusterReportSpec{
 			ProfileName: "monthly",
 			Trigger:     kubeinkv1alpha1.TriggerSchedule,
