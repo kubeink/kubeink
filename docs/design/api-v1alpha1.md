@@ -1,7 +1,7 @@
 # kubeink API v1alpha1
 
 - **Status:** Draft
-- **Last reviewed:** 2026-12-28
+- **Last reviewed:** 2026-12-30
 
 This document specifies the custom resources of kubeink in the
 `kubeink.org/v1alpha1` API. It is the reference for the Go types in
@@ -71,7 +71,13 @@ Reported by the controller in the `Ready` condition, with reason
 
 - A `schedule` that is not a valid cron expression or macro. Seconds are not
   supported.
-- A `timeZone` that is not in the time zone database.
+- A `schedule` with no time in the next five years, such as `0 0 30 2 *`.
+- A `timeZone` that is not an IANA name in the time zone database. `Local` is
+  rejected, because it would depend on the machine the controller runs on.
+
+The controller uses the same cron parser as the Kubernetes `CronJob`
+controller, so a schedule means the same in both. It embeds the time zone
+database, so time zones do not depend on the image or the host.
 
 ### Status
 
