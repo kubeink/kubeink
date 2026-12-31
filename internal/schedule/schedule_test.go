@@ -25,9 +25,11 @@ import (
 )
 
 const (
-	monthly = "0 6 1 * *"
-	utcZone = "Etc/UTC"
-	madrid  = "Europe/Madrid"
+	monthly  = "0 6 1 * *"
+	leapDay  = "0 0 29 2 *"
+	neverRun = "0 0 30 2 *"
+	utcZone  = "Etc/UTC"
+	madrid   = "Europe/Madrid"
 
 	invalidSchedule = "invalid schedule"
 	invalidTimeZone = "invalid time zone"
@@ -38,59 +40,121 @@ func in2026(month time.Month, day, hour int) time.Time {
 	return time.Date(2026, month, day, hour, 0, 0, 0, time.UTC)
 }
 
+type timeCase struct {
+	name     string
+	expr     string
+	timeZone string
+	at       time.Time
+	want     time.Time
+}
+
+func parse(t *testing.T, tc timeCase) *schedule.Schedule {
+	t.Helper()
+	s, err := schedule.Parse(tc.expr, tc.timeZone)
+	if err != nil {
+		t.Fatalf("Parse(%q, %q) returned error: %v", tc.expr, tc.timeZone, err)
+	}
+	return s
+}
+
 func TestNext(t *testing.T) {
-	tests := []struct {
-		name     string
-		expr     string
-		timeZone string
-		after    time.Time
-		want     time.Time
-	}{
+	tests := []timeCase{
 		{
 			name:     "monthly in Madrid in winter",
 			expr:     monthly,
 			timeZone: madrid,
-			after:    in2026(time.January, 15, 10),
+			at:       in2026(time.January, 15, 10),
 			want:     in2026(time.February, 1, 5),
 		},
 		{
 			name:     "monthly in Madrid in summer",
 			expr:     monthly,
 			timeZone: madrid,
-			after:    in2026(time.June, 15, 10),
+			at:       in2026(time.June, 15, 10),
 			want:     in2026(time.July, 1, 4),
 		},
 		{
 			name:     "macro in UTC",
 			expr:     "@monthly",
 			timeZone: utcZone,
-			after:    in2026(time.January, 15, 10),
+			at:       in2026(time.January, 15, 10),
 			want:     in2026(time.February, 1, 0),
 		},
 		{
 			name:     "exactly on a scheduled time",
 			expr:     monthly,
 			timeZone: utcZone,
-			after:    in2026(time.February, 1, 6),
+			at:       in2026(time.February, 1, 6),
 			want:     in2026(time.March, 1, 6),
 		},
 		{
 			name:     "a schedule that never runs",
-			expr:     "0 0 30 2 *",
+			expr:     neverRun,
 			timeZone: utcZone,
-			after:    in2026(time.January, 1, 0),
+			at:       in2026(time.January, 1, 0),
 			want:     time.Time{},
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s, err := schedule.Parse(tt.expr, tt.timeZone)
-			if err != nil {
-				t.Fatalf("Parse(%q, %q) returned error: %v", tt.expr, tt.timeZone, err)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := parse(t, tc).Next(tc.at); !got.Equal(tc.want) {
+				t.Errorf("Next(%v) = %v, want %v", tc.at, got, tc.want)
 			}
-			if got := s.Next(tt.after); !got.Equal(tt.want) {
-				t.Errorf("Next(%v) = %v, want %v", tt.after, got, tt.want)
+		})
+	}
+}
+
+func TestPrev(t *testing.T) {
+	tests := []timeCase{
+		{
+			name:     "monthly in Madrid in the middle of a month",
+			expr:     monthly,
+			timeZone: madrid,
+			at:       in2026(time.January, 15, 10),
+			want:     in2026(time.January, 1, 5),
+		},
+		{
+			name:     "exactly on a scheduled time",
+			expr:     monthly,
+			timeZone: madrid,
+			at:       in2026(time.February, 1, 5),
+			want:     in2026(time.January, 1, 5),
+		},
+		{
+			name:     "across the change to summer time",
+			expr:     monthly,
+			timeZone: madrid,
+			at:       in2026(time.April, 1, 4),
+			want:     in2026(time.March, 1, 5),
+		},
+		{
+			name:     "every minute",
+			expr:     "* * * * *",
+			timeZone: utcZone,
+			at:       in2026(time.March, 1, 10).Add(30 * time.Second),
+			want:     in2026(time.March, 1, 10),
+		},
+		{
+			name:     "a leap day two years back",
+			expr:     leapDay,
+			timeZone: utcZone,
+			at:       in2026(time.March, 1, 0),
+			want:     time.Date(2024, time.February, 29, 0, 0, 0, 0, time.UTC),
+		},
+		{
+			name:     "a schedule that never runs",
+			expr:     neverRun,
+			timeZone: utcZone,
+			at:       in2026(time.March, 1, 0),
+			want:     time.Time{},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := parse(t, tc).Prev(tc.at); !got.Equal(tc.want) {
+				t.Errorf("Prev(%v) = %v, want %v", tc.at, got, tc.want)
 			}
 		})
 	}

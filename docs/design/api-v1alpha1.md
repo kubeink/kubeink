@@ -1,7 +1,7 @@
 # kubeink API v1alpha1
 
 - **Status:** Draft
-- **Last reviewed:** 2026-12-30
+- **Last reviewed:** 2026-12-31
 
 This document specifies the custom resources of kubeink in the
 `kubeink.org/v1alpha1` API. It is the reference for the Go types in
@@ -71,7 +71,8 @@ Reported by the controller in the `Ready` condition, with reason
 
 - A `schedule` that is not a valid cron expression or macro. Seconds are not
   supported.
-- A `schedule` with no time in the next five years, such as `0 0 30 2 *`.
+- A `schedule` with no time in the next five years, such as `0 0 30 2 *`, or
+  with more than five years between two of its times.
 - A `timeZone` that is not an IANA name in the time zone database. `Local` is
   rejected, because it would depend on the machine the controller runs on.
 
@@ -98,16 +99,18 @@ Conditions:
 ### Behaviour
 
 At each scheduled time, the controller creates a `ClusterReport` that covers
-the period from the previous scheduled time to this one. The first report of a
-profile covers one schedule interval back from its scheduled time.
+the period from the previous time of the schedule to this one. Only scheduled
+times after the profile was created produce reports.
 
-The report is named `<profile>-<unix seconds of the scheduled time>`. If the
-controller restarts and retries, the name is the same and the create is
-rejected as a duplicate, so a scheduled time never produces two reports.
+The report is named `<profile>-<unix seconds of the scheduled time>`, owned by
+the profile and labelled with its name. If the controller restarts and
+retries, the name is the same and the create is rejected as a duplicate, so a
+scheduled time never produces two reports.
 
-Missed schedules are not backfilled. If the controller was down across several
-scheduled times, it creates one report for the most recent of them only, and
-only if it is less than one schedule interval old.
+Missed schedules are not backfilled. If the controller was down, or the
+profile was suspended, across several scheduled times, it creates one report
+for the most recent of them only. That report still covers one schedule
+interval, so the periods of the earlier missed times are not reported.
 
 ## ClusterReport
 
@@ -119,7 +122,7 @@ between the controller and the agents, and the audit record of the report.
 apiVersion: kubeink.org/v1alpha1
 kind: ClusterReport
 metadata:
-  name: monthly-1767225600
+  name: monthly-1767243600
   namespace: kubeink-system
   labels:
     kubeink.org/profile: monthly
