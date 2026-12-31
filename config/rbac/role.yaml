@@ -5,11 +5,21 @@ metadata:
   name: manager-role
 rules:
 - apiGroups:
+  - events.k8s.io
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+- apiGroups:
   - kubeink.org
   resources:
   - clusterreports
   verbs:
   - create
+  - delete
+  - list
+  - watch
 - apiGroups:
   - kubeink.org
   resources:
