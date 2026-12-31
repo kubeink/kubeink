@@ -1,0 +1,27 @@
+# Permissions of kubeink-agents on ClusterReports, as the contract in ADR 0002
+# sets them: read reports and write their status with server-side apply. The
+# status subresource keeps the agents away from the spec. Permissions to
+# collect cluster data are added with the agents.
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/name: kubeink
+    app.kubernetes.io/managed-by: kustomize
+  name: agents-role
+rules:
+- apiGroups:
+  - kubeink.org
+  resources:
+  - clusterreports
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - kubeink.org
+  resources:
+  - clusterreports/status
+  verbs:
+  - patch

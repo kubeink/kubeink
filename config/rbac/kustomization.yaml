@@ -18,12 +18,15 @@ resources:
 - metrics_auth_role.yaml
 - metrics_auth_role_binding.yaml
 - metrics_reader_role.yaml
-# For each CRD, "Admin", "Editor" and "Viewer" roles are scaffolded by
-# default, aiding admins in cluster management. Those roles are
-# not used by the kubeink itself. You can comment the following lines
-# if you do not want those helpers be installed with your Project.
+# Identity and permissions of kubeink-agents on ClusterReports (ADR 0002).
+- agents_service_account.yaml
+- agents_role.yaml
+- agents_role_binding.yaml
+# Roles for users, granted explicitly by cluster administrators. They are not
+# aggregated into the built-in view, edit and admin roles, because reports
+# hold data from the whole cluster. ClusterReports have no editor role: only
+# the controller creates them and only the agents write their status.
 - clusterreport_admin_role.yaml
-- clusterreport_editor_role.yaml
 - clusterreport_viewer_role.yaml
 - reportprofile_admin_role.yaml
 - reportprofile_editor_role.yaml
