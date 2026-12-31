@@ -7,6 +7,12 @@ rules:
 - apiGroups:
   - kubeink.org
   resources:
+  - clusterreports
+  verbs:
+  - create
+- apiGroups:
+  - kubeink.org
+  resources:
   - reportprofiles
   verbs:
   - get

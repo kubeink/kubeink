@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -30,6 +31,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
@@ -47,13 +49,25 @@ type ReportProfileReconciler struct {
 	Clock clock.PassiveClock
 }
 
+// runPlan holds the scheduled times of a profile around the current time.
+type runPlan struct {
+	// due is the most recent scheduled time at or before now.
+	due time.Time
+	// start is the scheduled time before due, where the period of its report
+	// starts.
+	start time.Time
+	// next is the first scheduled time after now.
+	next time.Time
+}
+
 // +kubebuilder:rbac:groups=kubeink.org,resources=reportprofiles,verbs=get;list;watch
 // +kubebuilder:rbac:groups=kubeink.org,resources=reportprofiles/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=kubeink.org,resources=reportprofiles/finalizers,verbs=update
+// +kubebuilder:rbac:groups=kubeink.org,resources=clusterreports,verbs=create
 
-// Reconcile checks the schedule of a ReportProfile and records in its status
-// whether it is scheduled and when it next runs. It requeues itself for the
-// next scheduled time.
+// Reconcile checks the schedule of a ReportProfile, creates the report of its
+// most recent scheduled time if it has not been created yet, and records the
+// result in its status. It requeues itself for the next scheduled time.
 func (r *ReportProfileReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 
@@ -64,7 +78,13 @@ func (r *ReportProfileReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 
 	original := profile.DeepCopy()
 	now := r.Clock.Now()
-	requeueAfter := updateSchedule(profile, now)
+
+	plan, scheduled := planRuns(profile, now)
+	if scheduled {
+		if err := r.createDueReport(ctx, profile, plan); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
 
 	if !equality.Semantic.DeepEqual(original.Status, profile.Status) {
 		if err := r.Status().Patch(ctx, profile, client.MergeFrom(original)); err != nil {
@@ -74,39 +94,108 @@ func (r *ReportProfileReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		log.Info("Updated the profile status", "reason", ready.Reason)
 	}
 
-	return ctrl.Result{RequeueAfter: requeueAfter}, nil
+	if !scheduled {
+		return ctrl.Result{}, nil
+	}
+	return ctrl.Result{RequeueAfter: plan.next.Sub(now)}, nil
 }
 
-// updateSchedule sets the status of profile for the time now. It returns how
-// long to wait until the next scheduled time, or zero if there is none.
-func updateSchedule(profile *kubeinkv1alpha1.ReportProfile, now time.Time) time.Duration {
+// planRuns sets the Ready condition and the next scheduled time of profile
+// for the time now. It returns the scheduled times around now, and false if
+// the profile is not scheduled.
+func planRuns(profile *kubeinkv1alpha1.ReportProfile, now time.Time) (runPlan, bool) {
 	profile.Status.ObservedGeneration = profile.Generation
 
 	sched, err := schedule.Parse(profile.Spec.Schedule, profile.Spec.TimeZone)
 	if err != nil {
-		profile.Status.NextScheduleTime = nil
-		setReady(profile, now, metav1.ConditionFalse, kubeinkv1alpha1.ReasonInvalidSpec, err.Error())
-		return 0
+		notScheduled(profile, now, kubeinkv1alpha1.ReasonInvalidSpec, err.Error())
+		return runPlan{}, false
 	}
 
 	if ptr.Deref(profile.Spec.Suspend, false) {
-		profile.Status.NextScheduleTime = nil
-		setReady(profile, now, metav1.ConditionFalse, kubeinkv1alpha1.ReasonSuspended,
+		notScheduled(profile, now, kubeinkv1alpha1.ReasonSuspended,
 			"The profile is suspended and creates no reports.")
-		return 0
+		return runPlan{}, false
 	}
 
-	next := sched.Next(now)
-	if next.IsZero() {
-		profile.Status.NextScheduleTime = nil
-		setReady(profile, now, metav1.ConditionFalse, kubeinkv1alpha1.ReasonInvalidSpec,
+	plan := runPlan{next: sched.Next(now)}
+	if plan.next.IsZero() {
+		notScheduled(profile, now, kubeinkv1alpha1.ReasonInvalidSpec,
 			fmt.Sprintf("schedule %q has no time in the next five years", profile.Spec.Schedule))
-		return 0
+		return runPlan{}, false
 	}
 
-	profile.Status.NextScheduleTime = new(metav1.NewTime(next))
+	plan.due = sched.Prev(plan.next)
+	if !plan.due.IsZero() {
+		plan.start = sched.Prev(plan.due)
+	}
+	if plan.start.IsZero() {
+		notScheduled(profile, now, kubeinkv1alpha1.ReasonInvalidSpec,
+			fmt.Sprintf("schedule %q has more than five years between two of its times", profile.Spec.Schedule))
+		return runPlan{}, false
+	}
+
+	profile.Status.NextScheduleTime = new(metav1.NewTime(plan.next))
 	setReady(profile, now, metav1.ConditionTrue, kubeinkv1alpha1.ReasonScheduled, "The profile is scheduled.")
-	return next.Sub(now)
+	return plan, true
+}
+
+// createDueReport creates the report of the due time of plan, unless the
+// profile already recorded a report for that time or was created after it.
+// A report that already exists counts as created, so a retry after a failed
+// status update never produces two reports for the same time.
+func (r *ReportProfileReconciler) createDueReport(ctx context.Context,
+	profile *kubeinkv1alpha1.ReportProfile, plan runPlan) error {
+	since := profile.CreationTimestamp.Time
+	if last := profile.Status.LastScheduleTime; last != nil {
+		since = last.Time
+	}
+	if !plan.due.After(since) {
+		return nil
+	}
+
+	report := &kubeinkv1alpha1.ClusterReport{
+		Name:      reportName(profile.Name, plan.due),
+		Namespace: profile.Namespace,
+		Labels:    map[string]string{kubeinkv1alpha1.LabelProfile: profile.Name},
+		Spec: kubeinkv1alpha1.ClusterReportSpec{
+			ProfileName: profile.Name,
+			Trigger:     kubeinkv1alpha1.TriggerSchedule,
+			Period: kubeinkv1alpha1.ReportPeriod{
+				Start: metav1.NewTime(plan.start),
+				End:   metav1.NewTime(plan.due),
+			},
+		},
+	}
+	if err := controllerutil.SetControllerReference(profile, report, r.Scheme); err != nil {
+		return fmt.Errorf("setting the owner of report %s: %w", report.Name, err)
+	}
+
+	log := logf.FromContext(ctx)
+	switch err := r.Create(ctx, report); {
+	case err == nil:
+		log.Info("Created the report", "report", report.Name)
+	case apierrors.IsAlreadyExists(err):
+		log.Info("The report already exists", "report", report.Name)
+	default:
+		return fmt.Errorf("creating report %s: %w", report.Name, err)
+	}
+
+	profile.Status.LastScheduleTime = new(metav1.NewTime(plan.due))
+	profile.Status.LastReportName = report.Name
+	return nil
+}
+
+// reportName returns the name of the report of profile for the scheduled
+// time at. A profile name of up to 52 characters keeps it within 63.
+func reportName(profile string, at time.Time) string {
+	return fmt.Sprintf("%s-%d", profile, at.Unix())
+}
+
+// notScheduled records in the status of profile that it is not scheduled.
+func notScheduled(profile *kubeinkv1alpha1.ReportProfile, now time.Time, reason, message string) {
+	profile.Status.NextScheduleTime = nil
+	setReady(profile, now, metav1.ConditionFalse, reason, message)
 }
 
 // setReady sets the Ready condition of profile. Its transition time changes

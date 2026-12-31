@@ -32,6 +32,10 @@ import (
 	"github.com/robfig/cron/v3"
 )
 
+// maxLookBack is how far Prev searches, the same five years that the cron
+// parser searches forward in Next.
+const maxLookBack = 5 * 366 * 24 * time.Hour
+
 // Schedule is a cron schedule evaluated in a time zone.
 type Schedule struct {
 	cronSchedule cron.Schedule
@@ -65,4 +69,32 @@ func Parse(expr, timeZone string) (*Schedule, error) {
 // the schedule has no time in the next five years, such as "0 0 30 2 *".
 func (s *Schedule) Next(t time.Time) time.Time {
 	return s.cronSchedule.Next(t.In(s.location))
+}
+
+// Prev returns the last scheduled time before t. It returns the zero time if
+// the schedule has no time in the five years before t.
+//
+// The cron parser only searches forward, so Prev looks back over a window
+// that doubles from one minute until it holds a scheduled time, and then
+// walks forward to the last one before t.
+func (s *Schedule) Prev(t time.Time) time.Time {
+	t = t.In(s.location)
+	for window := time.Minute; ; window *= 2 {
+		if window > maxLookBack {
+			window = maxLookBack
+		}
+
+		first := s.cronSchedule.Next(t.Add(-window))
+		if !first.IsZero() && first.Before(t) {
+			last := first
+			for next := s.cronSchedule.Next(last); !next.IsZero() && next.Before(t); next = s.cronSchedule.Next(next) {
+				last = next
+			}
+			return last
+		}
+
+		if window == maxLookBack {
+			return time.Time{}
+		}
+	}
 }
