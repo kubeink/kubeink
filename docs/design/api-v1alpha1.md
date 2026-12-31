@@ -193,6 +193,28 @@ reports stay pending and the controller keeps creating new ones on schedule.
   clusterreports -l kubeink.org/profile=monthly` lists the reports of one
   profile.
 
+## Access
+
+The installation creates the cluster roles below, with the `kubeink-` prefix.
+They are not aggregated into the built-in `view`, `edit` and `admin` roles,
+because a report gathers data from the whole cluster: anyone who can create a
+`ReportProfile` in a namespace can read cluster-wide data in its reports.
+Cluster administrators grant these roles explicitly, usually per namespace
+with a `RoleBinding`.
+
+| Role | Grants |
+| --- | --- |
+| `reportprofile-viewer-role` | Read profiles and their status. |
+| `reportprofile-editor-role` | Create, change and delete profiles. |
+| `reportprofile-admin-role` | All verbs on profiles. |
+| `clusterreport-viewer-role` | Read reports and their status. |
+| `clusterreport-admin-role` | Read and delete reports. |
+| `agents-role` | Read reports and patch their status. Bound to the `kubeink-agents` service account. |
+
+No role grants `create` or `update` on reports to users: only the controller
+creates them, and only the agents write their status. The immutability of the
+spec is also enforced by the API server, so RBAC is a second line of defence.
+
 ## Not yet in the API
 
 These are planned and will be added as optional fields when their phase

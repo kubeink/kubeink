@@ -1,0 +1,15 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/name: kubeink
+    app.kubernetes.io/managed-by: kustomize
+  name: agents-rolebinding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-role
+subjects:
+- kind: ServiceAccount
+  name: agents
+  namespace: system
