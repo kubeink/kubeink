@@ -17,6 +17,7 @@ limitations under the License.
 package controller
 
 import (
+	"fmt"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -24,6 +25,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/tools/events"
 	clocktesting "k8s.io/utils/clock/testing"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -32,11 +34,15 @@ import (
 )
 
 var _ = Describe("ReportProfile Controller", func() {
-	const namespace = "default"
+	const (
+		namespace      = "default"
+		eventScheduled = "Normal Scheduled The profile is scheduled."
+	)
 
 	var (
 		reconciler *ReportProfileReconciler
 		fakeClock  *clocktesting.FakeClock
+		recorder   *events.FakeRecorder
 		madrid     *time.Location
 	)
 
@@ -46,10 +52,12 @@ var _ = Describe("ReportProfile Controller", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		fakeClock = clocktesting.NewFakeClock(time.Now())
+		recorder = events.NewFakeRecorder(100)
 		reconciler = &ReportProfileReconciler{
-			Client: k8sClient,
-			Scheme: k8sClient.Scheme(),
-			Clock:  fakeClock,
+			Client:   k8sClient,
+			Scheme:   k8sClient.Scheme(),
+			Clock:    fakeClock,
+			Recorder: recorder,
 		}
 	})
 
@@ -93,6 +101,24 @@ var _ = Describe("ReportProfile Controller", func() {
 		return profile
 	}
 
+	// newReport returns a report labelled with the name of profile, for the
+	// period from start to end, that the profile does not own.
+	newReport := func(profile *kubeinkv1alpha1.ReportProfile, name string, start, end time.Time) *kubeinkv1alpha1.ClusterReport {
+		return &kubeinkv1alpha1.ClusterReport{
+			Name:      name,
+			Namespace: namespace,
+			Labels:    map[string]string{kubeinkv1alpha1.LabelProfile: profile.Name},
+			Spec: kubeinkv1alpha1.ClusterReportSpec{
+				ProfileName: profile.Name,
+				Trigger:     kubeinkv1alpha1.TriggerSchedule,
+				Period: kubeinkv1alpha1.ReportPeriod{
+					Start: metav1.NewTime(start),
+					End:   metav1.NewTime(end),
+				},
+			},
+		}
+	}
+
 	// reconcileAt reconciles profile at the time now and returns the result
 	// and the profile as stored afterwards.
 	reconcileAt := func(profile *kubeinkv1alpha1.ReportProfile, now time.Time) (reconcile.Result, *kubeinkv1alpha1.ReportProfile) {
@@ -106,12 +132,30 @@ var _ = Describe("ReportProfile Controller", func() {
 		return result, stored
 	}
 
-	// reportsOf returns the reports labelled with the name of profile.
-	reportsOf := func(profile *kubeinkv1alpha1.ReportProfile) []kubeinkv1alpha1.ClusterReport {
+	// recordedEvents returns the events recorded since it was last called.
+	recordedEvents := func() []string {
+		var recorded []string
+		for {
+			select {
+			case event := <-recorder.Events:
+				recorded = append(recorded, event)
+			default:
+				return recorded
+			}
+		}
+	}
+
+	// reportNames returns the names of the reports labelled with the name of
+	// profile.
+	reportNames := func(profile *kubeinkv1alpha1.ReportProfile) []string {
 		reports := &kubeinkv1alpha1.ClusterReportList{}
 		Expect(k8sClient.List(ctx, reports, client.InNamespace(namespace),
 			client.MatchingLabels{kubeinkv1alpha1.LabelProfile: profile.Name})).To(Succeed())
-		return reports.Items
+		names := make([]string, 0, len(reports.Items))
+		for _, report := range reports.Items {
+			names = append(names, report.Name)
+		}
+		return names
 	}
 
 	// getReport returns the report of profile for the scheduled time at.
@@ -144,7 +188,8 @@ var _ = Describe("ReportProfile Controller", func() {
 		Expect(stored.Status.NextScheduleTime.Time).To(BeTemporally("==", run))
 		Expect(stored.Status.LastScheduleTime).To(BeNil())
 		Expect(result.RequeueAfter).To(Equal(time.Hour))
-		Expect(reportsOf(profile)).To(BeEmpty())
+		Expect(reportNames(profile)).To(BeEmpty())
+		Expect(recordedEvents()).To(ConsistOf(eventScheduled))
 	})
 
 	It("creates the report of a scheduled time", func() {
@@ -154,7 +199,7 @@ var _ = Describe("ReportProfile Controller", func() {
 
 		result, stored := reconcileAt(profile, now)
 
-		Expect(reportsOf(profile)).To(HaveLen(1))
+		Expect(reportNames(profile)).To(ConsistOf(reportName(profile.Name, run)))
 		report := getReport(profile, run)
 		Expect(report.Labels).To(HaveKeyWithValue(kubeinkv1alpha1.LabelProfile, profile.Name))
 		Expect(metav1.IsControlledBy(report, stored)).To(BeTrue())
@@ -169,24 +214,34 @@ var _ = Describe("ReportProfile Controller", func() {
 		Expect(stored.Status.LastReportName).To(Equal(report.Name))
 		Expect(stored.Status.NextScheduleTime.Time).To(BeTemporally("==", monthStart(run, 1)))
 		Expect(result.RequeueAfter).To(Equal(monthStart(run, 1).Sub(now)))
+
+		Expect(recordedEvents()).To(ConsistOf(
+			eventScheduled,
+			fmt.Sprintf("Normal ReportCreated Created report %s for the period from %s to %s", report.Name,
+				monthStart(run, -1).UTC().Format(time.RFC3339), run.UTC().Format(time.RFC3339)),
+		))
 	})
 
-	It("creates one report per scheduled time", func() {
+	It("creates one report per scheduled time and records no repeated events", func() {
 		profile := createProfile("each-run", nil)
 		run := firstRun(profile)
 		second := monthStart(run, 1)
 
 		reconcileAt(profile, run.Add(time.Minute))
+		Expect(recordedEvents()).To(HaveLen(2))
+
 		reconcileAt(profile, run.Add(2*time.Minute))
-		Expect(reportsOf(profile)).To(HaveLen(1))
+		Expect(reportNames(profile)).To(HaveLen(1))
+		Expect(recordedEvents()).To(BeEmpty())
 
 		_, stored := reconcileAt(profile, second.Add(time.Minute))
 
-		Expect(reportsOf(profile)).To(HaveLen(2))
+		Expect(reportNames(profile)).To(HaveLen(2))
 		report := getReport(profile, second)
 		Expect(report.Spec.Period.Start.Time).To(BeTemporally("==", run))
 		Expect(report.Spec.Period.End.Time).To(BeTemporally("==", second))
 		Expect(stored.Status.LastReportName).To(Equal(report.Name))
+		Expect(recordedEvents()).To(ConsistOf(HavePrefix("Normal ReportCreated Created report " + report.Name)))
 	})
 
 	It("creates a report only for the most recent missed time", func() {
@@ -196,7 +251,7 @@ var _ = Describe("ReportProfile Controller", func() {
 
 		_, stored := reconcileAt(profile, latest.Add(24*time.Hour))
 
-		Expect(reportsOf(profile)).To(HaveLen(1))
+		Expect(reportNames(profile)).To(ConsistOf(reportName(profile.Name, latest)))
 		report := getReport(profile, latest)
 		Expect(report.Spec.Period.Start.Time).To(BeTemporally("==", monthStart(run, 1)))
 		Expect(report.Spec.Period.End.Time).To(BeTemporally("==", latest))
@@ -206,27 +261,46 @@ var _ = Describe("ReportProfile Controller", func() {
 	It("records a report that already exists", func() {
 		profile := createProfile("existing-report", nil)
 		run := firstRun(profile)
-
-		existing := &kubeinkv1alpha1.ClusterReport{
-			Name:      reportName(profile.Name, run),
-			Namespace: namespace,
-			Labels:    map[string]string{kubeinkv1alpha1.LabelProfile: profile.Name},
-			Spec: kubeinkv1alpha1.ClusterReportSpec{
-				ProfileName: profile.Name,
-				Trigger:     kubeinkv1alpha1.TriggerSchedule,
-				Period: kubeinkv1alpha1.ReportPeriod{
-					Start: metav1.NewTime(monthStart(run, -1)),
-					End:   metav1.NewTime(run),
-				},
-			},
-		}
+		existing := newReport(profile, reportName(profile.Name, run), monthStart(run, -1), run)
 		Expect(k8sClient.Create(ctx, existing)).To(Succeed())
 
 		_, stored := reconcileAt(profile, run.Add(time.Minute))
 
-		Expect(reportsOf(profile)).To(HaveLen(1))
+		Expect(reportNames(profile)).To(ConsistOf(existing.Name))
 		Expect(stored.Status.LastReportName).To(Equal(existing.Name))
 		Expect(stored.Status.LastScheduleTime.Time).To(BeTemporally("==", run))
+		Expect(recordedEvents()).To(ConsistOf(eventScheduled))
+	})
+
+	It("deletes the oldest reports beyond the history limit", func() {
+		profile := createProfile("history", func(p *kubeinkv1alpha1.ReportProfile) {
+			p.Spec.ReportHistoryLimit = new(int32(2))
+		})
+		run := firstRun(profile)
+
+		for months := range 3 {
+			reconcileAt(profile, monthStart(run, months).Add(time.Minute))
+		}
+
+		Expect(reportNames(profile)).To(ConsistOf(
+			reportName(profile.Name, monthStart(run, 1)),
+			reportName(profile.Name, monthStart(run, 2)),
+		))
+		Expect(recordedEvents()).To(ContainElement(fmt.Sprintf(
+			"Normal ReportDeleted Deleted report %s, beyond the history limit of 2", reportName(profile.Name, run))))
+	})
+
+	It("keeps reports that the profile does not own", func() {
+		profile := createProfile("foreign-report", func(p *kubeinkv1alpha1.ReportProfile) {
+			p.Spec.ReportHistoryLimit = new(int32(1))
+		})
+		run := firstRun(profile)
+		foreign := newReport(profile, "foreign-report-manual", monthStart(run, -2), monthStart(run, -1))
+		Expect(k8sClient.Create(ctx, foreign)).To(Succeed())
+
+		reconcileAt(profile, run.Add(time.Minute))
+
+		Expect(reportNames(profile)).To(ConsistOf(foreign.Name, reportName(profile.Name, run)))
 	})
 
 	It("creates no reports while the profile is suspended", func() {
@@ -239,7 +313,8 @@ var _ = Describe("ReportProfile Controller", func() {
 		expectReady(stored, metav1.ConditionFalse, kubeinkv1alpha1.ReasonSuspended)
 		Expect(stored.Status.NextScheduleTime).To(BeNil())
 		Expect(result.RequeueAfter).To(BeZero())
-		Expect(reportsOf(profile)).To(BeEmpty())
+		Expect(reportNames(profile)).To(BeEmpty())
+		Expect(recordedEvents()).To(ConsistOf("Normal Suspended The profile is suspended and creates no reports."))
 	})
 
 	DescribeTable("reports an invalid spec",
@@ -252,7 +327,8 @@ var _ = Describe("ReportProfile Controller", func() {
 			Expect(ready.Message).To(ContainSubstring(text))
 			Expect(stored.Status.NextScheduleTime).To(BeNil())
 			Expect(result.RequeueAfter).To(BeZero())
-			Expect(reportsOf(profile)).To(BeEmpty())
+			Expect(reportNames(profile)).To(BeEmpty())
+			Expect(recordedEvents()).To(ConsistOf("Warning InvalidSpec " + ready.Message))
 		},
 		Entry("a schedule that does not parse",
 			func(p *kubeinkv1alpha1.ReportProfile) { p.Spec.Schedule = "every month" },
@@ -276,6 +352,7 @@ var _ = Describe("ReportProfile Controller", func() {
 
 		_, stored := reconcileAt(profile, now)
 		expectReady(stored, metav1.ConditionFalse, kubeinkv1alpha1.ReasonInvalidSpec)
+		Expect(recordedEvents()).To(ConsistOf(HavePrefix("Warning InvalidSpec ")))
 
 		stored.Spec.Schedule = "0 6 1 * *"
 		Expect(k8sClient.Update(ctx, stored)).To(Succeed())
@@ -283,6 +360,7 @@ var _ = Describe("ReportProfile Controller", func() {
 		result, stored := reconcileAt(stored, now)
 		expectReady(stored, metav1.ConditionTrue, kubeinkv1alpha1.ReasonScheduled)
 		Expect(result.RequeueAfter).To(Equal(time.Hour))
+		Expect(recordedEvents()).To(ConsistOf(eventScheduled))
 	})
 
 	It("ignores a profile that no longer exists", func() {

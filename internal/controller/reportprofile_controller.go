@@ -17,15 +17,20 @@ limitations under the License.
 package controller
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/clock"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -39,6 +44,21 @@ import (
 	"github.com/kubeink/kubeink/internal/schedule"
 )
 
+// Event reasons and actions of the controller. The reasons of the Ready
+// condition are event reasons too.
+const (
+	reasonReportCreated = "ReportCreated"
+	reasonReportDeleted = "ReportDeleted"
+
+	actionSchedule     = "Schedule"
+	actionCreateReport = "CreateReport"
+	actionDeleteReport = "DeleteReport"
+)
+
+// defaultReportHistoryLimit is the default of reportHistoryLimit in the API,
+// used if the field is unset.
+const defaultReportHistoryLimit = 12
+
 // ReportProfileReconciler reconciles a ReportProfile object
 type ReportProfileReconciler struct {
 	client.Client
@@ -47,6 +67,10 @@ type ReportProfileReconciler struct {
 	// Clock tells the time. SetupWithManager sets a real clock if it is nil,
 	// and tests set a fake one.
 	Clock clock.PassiveClock
+
+	// Recorder records events on profiles. SetupWithManager sets the
+	// manager's recorder if it is nil, and tests set a fake one.
+	Recorder events.EventRecorder
 }
 
 // runPlan holds the scheduled times of a profile around the current time.
@@ -63,11 +87,13 @@ type runPlan struct {
 // +kubebuilder:rbac:groups=kubeink.org,resources=reportprofiles,verbs=get;list;watch
 // +kubebuilder:rbac:groups=kubeink.org,resources=reportprofiles/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=kubeink.org,resources=reportprofiles/finalizers,verbs=update
-// +kubebuilder:rbac:groups=kubeink.org,resources=clusterreports,verbs=create
+// +kubebuilder:rbac:groups=kubeink.org,resources=clusterreports,verbs=list;watch;create;delete
+// +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;patch
 
 // Reconcile checks the schedule of a ReportProfile, creates the report of its
-// most recent scheduled time if it has not been created yet, and records the
-// result in its status. It requeues itself for the next scheduled time.
+// most recent scheduled time if it has not been created yet, records the
+// result in its status and deletes the reports beyond its history limit. It
+// requeues itself for the next scheduled time.
 func (r *ReportProfileReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 
@@ -90,8 +116,14 @@ func (r *ReportProfileReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		if err := r.Status().Patch(ctx, profile, client.MergeFrom(original)); err != nil {
 			return ctrl.Result{}, fmt.Errorf("updating the status of the profile: %w", err)
 		}
+		before := meta.FindStatusCondition(original.Status.Conditions, kubeinkv1alpha1.ReportProfileConditionReady)
 		ready := meta.FindStatusCondition(profile.Status.Conditions, kubeinkv1alpha1.ReportProfileConditionReady)
 		log.Info("Updated the profile status", "reason", ready.Reason)
+		r.recordReadyChange(profile, before, ready)
+	}
+
+	if err := r.pruneReports(ctx, profile); err != nil {
+		return ctrl.Result{}, err
 	}
 
 	if !scheduled {
@@ -175,6 +207,9 @@ func (r *ReportProfileReconciler) createDueReport(ctx context.Context,
 	switch err := r.Create(ctx, report); {
 	case err == nil:
 		log.Info("Created the report", "report", report.Name)
+		r.Recorder.Eventf(profile, report, corev1.EventTypeNormal, reasonReportCreated, actionCreateReport,
+			"Created report %s for the period from %s to %s", report.Name,
+			plan.start.UTC().Format(time.RFC3339), plan.due.UTC().Format(time.RFC3339))
 	case apierrors.IsAlreadyExists(err):
 		log.Info("The report already exists", "report", report.Name)
 	default:
@@ -184,6 +219,61 @@ func (r *ReportProfileReconciler) createDueReport(ctx context.Context,
 	profile.Status.LastScheduleTime = new(metav1.NewTime(plan.due))
 	profile.Status.LastReportName = report.Name
 	return nil
+}
+
+// pruneReports deletes the reports of profile beyond its reportHistoryLimit,
+// those with the oldest period first. Only reports controlled by the profile
+// count, so a report created by hand with the same label is never deleted.
+func (r *ReportProfileReconciler) pruneReports(ctx context.Context, profile *kubeinkv1alpha1.ReportProfile) error {
+	limit := int(ptr.Deref(profile.Spec.ReportHistoryLimit, defaultReportHistoryLimit))
+
+	list := &kubeinkv1alpha1.ClusterReportList{}
+	if err := r.List(ctx, list, client.InNamespace(profile.Namespace),
+		client.MatchingLabels{kubeinkv1alpha1.LabelProfile: profile.Name}); err != nil {
+		return fmt.Errorf("listing the reports of the profile: %w", err)
+	}
+
+	reports := slices.DeleteFunc(list.Items, func(report kubeinkv1alpha1.ClusterReport) bool {
+		return !metav1.IsControlledBy(&report, profile)
+	})
+	if len(reports) <= limit {
+		return nil
+	}
+
+	slices.SortFunc(reports, func(a, b kubeinkv1alpha1.ClusterReport) int {
+		return cmp.Or(
+			b.Spec.Period.End.Compare(a.Spec.Period.End.Time),
+			strings.Compare(b.Name, a.Name),
+		)
+	})
+
+	log := logf.FromContext(ctx)
+	for _, report := range reports[limit:] {
+		switch err := r.Delete(ctx, &report); {
+		case err == nil:
+			log.Info("Deleted the report", "report", report.Name)
+			r.Recorder.Eventf(profile, &report, corev1.EventTypeNormal, reasonReportDeleted, actionDeleteReport,
+				"Deleted report %s, beyond the history limit of %d", report.Name, limit)
+		case apierrors.IsNotFound(err):
+		default:
+			return fmt.Errorf("deleting report %s: %w", report.Name, err)
+		}
+	}
+	return nil
+}
+
+// recordReadyChange records an event when the reason or the message of the
+// Ready condition of profile changes. A problem with the spec is a warning.
+func (r *ReportProfileReconciler) recordReadyChange(profile *kubeinkv1alpha1.ReportProfile,
+	before, after *metav1.Condition) {
+	if before != nil && before.Reason == after.Reason && before.Message == after.Message {
+		return
+	}
+	eventType := corev1.EventTypeNormal
+	if after.Reason == kubeinkv1alpha1.ReasonInvalidSpec {
+		eventType = corev1.EventTypeWarning
+	}
+	r.Recorder.Eventf(profile, nil, eventType, after.Reason, actionSchedule, "%s", after.Message)
 }
 
 // reportName returns the name of the report of profile for the scheduled
@@ -212,13 +302,19 @@ func setReady(profile *kubeinkv1alpha1.ReportProfile, now time.Time,
 	})
 }
 
-// SetupWithManager sets up the controller with the Manager.
+// SetupWithManager sets up the controller with the Manager. It watches the
+// reports that profiles own, so that a new or deleted report triggers a
+// reconcile of its profile.
 func (r *ReportProfileReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.Clock == nil {
 		r.Clock = clock.RealClock{}
 	}
+	if r.Recorder == nil {
+		r.Recorder = mgr.GetEventRecorder("kubeink-reportprofile-controller")
+	}
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&kubeinkv1alpha1.ReportProfile{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		Owns(&kubeinkv1alpha1.ClusterReport{}).
 		Named("reportprofile").
 		Complete(r)
 }

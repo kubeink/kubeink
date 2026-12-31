@@ -112,6 +112,19 @@ profile was suspended, across several scheduled times, it creates one report
 for the most recent of them only. That report still covers one schedule
 interval, so the periods of the earlier missed times are not reported.
 
+On every reconcile, the controller deletes the reports of the profile
+beyond `reportHistoryLimit`, those with the oldest period first. Only reports
+owned by the profile count, so a report created by hand with the same label
+is never deleted.
+
+The controller records events on the profile, which `kubectl describe
+reportprofile` shows:
+
+- `Scheduled`, `Suspended` or `InvalidSpec` when the reason or message of the
+  `Ready` condition changes. `InvalidSpec` is a warning.
+- `ReportCreated` and `ReportDeleted` for each report it creates or deletes,
+  with the report as the related object.
+
 ## ClusterReport
 
 A `ClusterReport` is one run of a profile. The controller creates it, owned by
