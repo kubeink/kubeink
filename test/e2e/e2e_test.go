@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -44,6 +45,32 @@ const metricsServiceName = "kubeink-controller-manager-metrics-service"
 
 // metricsRoleBindingName is the name of the RBAC that will be created to allow get the metrics data
 const metricsRoleBindingName = "kubeink-metrics-binding"
+
+// agentsServiceAccountName is the service account of kubeink-agents
+const agentsServiceAccountName = "kubeink-agents"
+
+// readyReason is the JSONPath of the reason of the Ready condition of a ReportProfile
+const readyReason = `{.status.conditions[?(@.type=="Ready")].reason}`
+
+// everyMinuteProfile runs every minute and keeps one report, so that the tests
+// see reports created and pruned within a few minutes.
+const everyMinuteProfile = `apiVersion: kubeink.org/v1alpha1
+kind: ReportProfile
+metadata:
+  name: e2e-every-minute
+spec:
+  schedule: "* * * * *"
+  reportHistoryLimit: 1
+`
+
+// invalidProfile has a schedule that the controller cannot parse.
+const invalidProfile = `apiVersion: kubeink.org/v1alpha1
+kind: ReportProfile
+metadata:
+  name: e2e-invalid
+spec:
+  schedule: "every month"
+`
 
 var _ = Describe("Manager", Ordered, func() {
 	var controllerPodName string
@@ -115,6 +142,15 @@ var _ = Describe("Manager", Ordered, func() {
 				_, _ = fmt.Fprintf(GinkgoWriter, "Kubernetes events:\n%s", eventsOutput)
 			} else {
 				_, _ = fmt.Fprintf(GinkgoWriter, "Failed to get Kubernetes events: %s", err)
+			}
+
+			By("Fetching kubeink resources")
+			cmd = exec.Command("kubectl", "get", "reportprofiles,clusterreports", "-n", namespace, "-o", "yaml")
+			resourcesOutput, err := utils.Run(cmd)
+			if err == nil {
+				_, _ = fmt.Fprintf(GinkgoWriter, "kubeink resources:\n%s", resourcesOutput)
+			} else {
+				_, _ = fmt.Fprintf(GinkgoWriter, "Failed to get kubeink resources: %s", err)
 			}
 
 			By("Fetching curl-metrics logs")
@@ -269,18 +305,147 @@ var _ = Describe("Manager", Ordered, func() {
 		})
 
 		// +kubebuilder:scaffold:e2e-webhooks-checks
+	})
 
-		// TODO: Customize the e2e test suite with scenarios specific to your project.
-		// Consider applying sample/CR(s) and check their status and/or verifying
-		// the reconciliation by using the metrics, i.e.:
-		// metricsOutput, err := getMetricsOutput()
-		// Expect(err).NotTo(HaveOccurred(), "Failed to retrieve logs from curl pod")
-		// Expect(metricsOutput).To(ContainSubstring(
-		//    fmt.Sprintf(`controller_runtime_reconcile_total{controller="%s",result="success"} 1`,
-		//    strings.ToLower(<Kind>),
-		// ))
+	Context("ReportProfile", func() {
+		It("schedules the sample profile", func() {
+			By("applying the sample ReportProfile")
+			cmd := exec.Command("kubectl", "apply", "-n", namespace,
+				"-f", "config/samples/kubeink_v1alpha1_reportprofile.yaml")
+			_, err := utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred(), "Failed to apply the sample ReportProfile")
+
+			By("waiting for the profile to be scheduled")
+			verifyScheduled := func(g Gomega) {
+				reason, err := jsonPath("reportprofile/monthly", readyReason)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(reason).To(Equal("Scheduled"))
+
+				next, err := jsonPath("reportprofile/monthly", "{.status.nextScheduleTime}")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(next).NotTo(BeEmpty(), "nextScheduleTime not set")
+			}
+			Eventually(verifyScheduled).Should(Succeed())
+		})
+
+		It("creates reports on schedule and keeps only the history limit", func() {
+			By("applying a ReportProfile that runs every minute")
+			Expect(applyManifest(everyMinuteProfile)).To(Succeed(), "Failed to apply the ReportProfile")
+
+			By("waiting for the first report")
+			var first string
+			verifyFirstReport := func(g Gomega) {
+				name, err := jsonPath("reportprofile/e2e-every-minute", "{.status.lastReportName}")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(name).NotTo(BeEmpty(), "no report recorded yet")
+				first = name
+			}
+			Eventually(verifyFirstReport, 3*time.Minute).Should(Succeed())
+
+			By("checking that the profile owns and labels the report")
+			owner, err := jsonPath("clusterreport/"+first, "{.metadata.ownerReferences[0].name}")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(owner).To(Equal("e2e-every-minute"))
+			label, err := jsonPath("clusterreport/"+first, `{.metadata.labels.kubeink\.org/profile}`)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(label).To(Equal("e2e-every-minute"))
+
+			By("waiting for a newer report to replace the first one")
+			verifyPruned := func(g Gomega) {
+				names, err := jsonPath("clusterreports", "{.items[*].metadata.name}",
+					"-l", "kubeink.org/profile=e2e-every-minute")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(strings.Fields(names)).To(HaveLen(1), "expected only the latest report")
+				g.Expect(names).NotTo(Equal(first), "the first report was not pruned")
+			}
+			Eventually(verifyPruned, 3*time.Minute).Should(Succeed())
+
+			By("checking the events recorded on the profile")
+			verifyEvents := func(g Gomega) {
+				reasons, err := jsonPath("events", "{.items[*].reason}",
+					"--field-selector", "involvedObject.name=e2e-every-minute")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(reasons).To(ContainSubstring("Scheduled"))
+				g.Expect(reasons).To(ContainSubstring("ReportCreated"))
+				g.Expect(reasons).To(ContainSubstring("ReportDeleted"))
+			}
+			Eventually(verifyEvents).Should(Succeed())
+		})
+
+		It("reports a profile whose schedule does not parse", func() {
+			By("applying a ReportProfile with an invalid schedule")
+			Expect(applyManifest(invalidProfile)).To(Succeed(), "Failed to apply the ReportProfile")
+
+			By("waiting for the InvalidSpec condition and its warning event")
+			verifyInvalid := func(g Gomega) {
+				reason, err := jsonPath("reportprofile/e2e-invalid", readyReason)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(reason).To(Equal("InvalidSpec"))
+
+				types, err := jsonPath("events", "{.items[*].type}",
+					"--field-selector", "involvedObject.name=e2e-invalid,reason=InvalidSpec")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(types).To(ContainSubstring("Warning"))
+			}
+			Eventually(verifyInvalid).Should(Succeed())
+		})
+	})
+
+	Context("RBAC", func() {
+		It("grants each service account only what the ClusterReport contract allows", func() {
+			cases := []struct {
+				serviceAccount string
+				action         []string
+				want           string
+			}{
+				{agentsServiceAccountName, []string{"list", "clusterreports.kubeink.org"}, "yes"},
+				{agentsServiceAccountName, []string{"patch", "clusterreports.kubeink.org", "--subresource=status"}, "yes"},
+				{agentsServiceAccountName, []string{"patch", "clusterreports.kubeink.org"}, "no"},
+				{agentsServiceAccountName, []string{"create", "clusterreports.kubeink.org"}, "no"},
+				{agentsServiceAccountName, []string{"update", "reportprofiles.kubeink.org"}, "no"},
+				{serviceAccountName, []string{"create", "clusterreports.kubeink.org"}, "yes"},
+				{serviceAccountName, []string{"update", "clusterreports.kubeink.org"}, "no"},
+			}
+			for _, c := range cases {
+				Expect(canI(c.serviceAccount, c.action...)).To(Equal(c.want),
+					"kubectl auth can-i %s as %s", strings.Join(c.action, " "), c.serviceAccount)
+			}
+		})
 	})
 })
+
+// applyManifest applies a manifest in the project namespace.
+func applyManifest(manifest string) error {
+	cmd := exec.Command("kubectl", "apply", "-n", namespace, "-f", "-")
+	cmd.Stdin = strings.NewReader(manifest)
+	_, err := utils.Run(cmd)
+	return err
+}
+
+// jsonPath runs a JSONPath query on a resource of the project namespace and
+// returns its result without surrounding spaces. Extra arguments are passed to
+// kubectl get, such as a label or field selector.
+func jsonPath(resource, query string, extra ...string) (string, error) {
+	args := []string{"get", resource, "-n", namespace, "-o", "jsonpath=" + query}
+	args = append(args, extra...)
+	output, err := utils.Run(exec.Command("kubectl", args...))
+	return strings.TrimSpace(output), err
+}
+
+// canI returns the answer of kubectl auth can-i, yes or no, for a service
+// account of the project namespace. kubectl exits with an error when the
+// answer is no, so the error is not checked.
+func canI(serviceAccount string, action ...string) string {
+	args := []string{"auth", "can-i", "-n", namespace,
+		fmt.Sprintf("--as=system:serviceaccount:%s:%s", namespace, serviceAccount)}
+	args = append(args, action...)
+	output, _ := utils.Run(exec.Command("kubectl", args...))
+	lines := utils.GetNonEmptyLines(output)
+	if len(lines) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(lines[len(lines)-1])
+}
 
 // serviceAccountToken returns a token for the specified service account in the given namespace.
 // It uses the Kubernetes TokenRequest API to generate a token by directly sending a request
