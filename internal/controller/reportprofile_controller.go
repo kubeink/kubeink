@@ -107,7 +107,7 @@ func (r *ReportProfileReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 
 	plan, scheduled := planRuns(profile, now)
 	if scheduled {
-		if err := r.createDueReport(ctx, profile, plan); err != nil {
+		if err := r.createDueReport(ctx, profile, plan, now); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
@@ -175,9 +175,10 @@ func planRuns(profile *kubeinkv1alpha1.ReportProfile, now time.Time) (runPlan, b
 // createDueReport creates the report of the due time of plan, unless the
 // profile already recorded a report for that time or was created after it.
 // A report that already exists counts as created, so a retry after a failed
-// status update never produces two reports for the same time.
+// status update never produces two reports for the same time. now is the
+// current time, used to measure how late the report was created.
 func (r *ReportProfileReconciler) createDueReport(ctx context.Context,
-	profile *kubeinkv1alpha1.ReportProfile, plan runPlan) error {
+	profile *kubeinkv1alpha1.ReportProfile, plan runPlan, now time.Time) error {
 	since := profile.CreationTimestamp.Time
 	if last := profile.Status.LastScheduleTime; last != nil {
 		since = last.Time
@@ -207,6 +208,8 @@ func (r *ReportProfileReconciler) createDueReport(ctx context.Context,
 	switch err := r.Create(ctx, report); {
 	case err == nil:
 		log.Info("Created the report", "report", report.Name)
+		reportsCreated.Inc()
+		reportCreationDelay.Observe(now.Sub(plan.due).Seconds())
 		r.Recorder.Eventf(profile, report, corev1.EventTypeNormal, reasonReportCreated, actionCreateReport,
 			"Created report %s for the period from %s to %s", report.Name,
 			plan.start.UTC().Format(time.RFC3339), plan.due.UTC().Format(time.RFC3339))
@@ -252,6 +255,7 @@ func (r *ReportProfileReconciler) pruneReports(ctx context.Context, profile *kub
 		switch err := r.Delete(ctx, &report); {
 		case err == nil:
 			log.Info("Deleted the report", "report", report.Name)
+			reportsDeleted.Inc()
 			r.Recorder.Eventf(profile, &report, corev1.EventTypeNormal, reasonReportDeleted, actionDeleteReport,
 				"Deleted report %s, beyond the history limit of %d", report.Name, limit)
 		case apierrors.IsNotFound(err):
