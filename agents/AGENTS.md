@@ -1,19 +1,26 @@
-# kubeink-agentsPython multi-agent service of kubeink, built with the Claude Agent SDK. It
-picks up `ClusterReport` resources, runs the collectors through read-only
-MCP servers, pseudonymises the data, coordinates an orchestrator,
-specialist agents, a writer and a verifier, renders the report and records
-the result in the resource status. See `docs/design/architecture.md` at the
+# kubeink-agents
+
+Python multi-agent service of kubeink, built with the Claude Agent SDK. It
+picks up `ClusterReport` resources, runs the collectors against the
+Kubernetes API and Prometheus, pseudonymises the data, coordinates an
+orchestrator, specialist agents, a writer and a verifier, renders the report
+and records the result in the resource status. See `docs/design/architecture.md` at the
 repository root.
 
-## CommandsRun from `agents/`, always through uv. Never use `pip` directly.
+## Commands
+
+Run from `agents/`, always through uv. Never use `pip` directly.
 
 - Lint and fix: `uv run ruff check --fix`
 - Format: `uv run ruff format`
-- Type-check: `uv run mypy`- Test: `uv run pytest` (fails below 90% coverage)
+- Type-check: `uv run mypy`
+- Test: `uv run pytest` (fails below 90% coverage)
 - Add a runtime dependency: `uv add <package>`; a development one:
   `uv add --dev <package>`
 
-## Rules- Code lives in `src/kubeink_agents/` and tests in `tests/`.
+## Rules
+
+- Code lives in `src/kubeink_agents/` and tests in `tests/`.
 - mypy runs in strict mode: every function has full type annotations, and
   `Any` needs a justification in a comment.
 - Every external input and output (Kubernetes resources, collector results,
@@ -22,7 +29,12 @@ repository root.
   service's own field manager. Never write its spec (ADR 0002).
 - Figures and resource names come from the collectors, never from the
   model (ADR 0003).
-- Cluster data reaches a model only after pseudonymisation. The mapping  between real names and aliases never leaves the cluster, and the
+- Collectors are deterministic adapters that read their source directly
+  with read-only credentials. No model and no MCP server sits between a
+  collector and its source; the MCP tools of the agents wrap the same
+  adapters (ADR 0016).
+- Cluster data reaches a model only after pseudonymisation. The mapping
+  between real names and aliases never leaves the cluster, and the
   pre-flight check must never be bypassed. Changes to this layer need tests
   (ADR 0004).
 - Agent tools are read-only, and each specialist only gets the tools of its

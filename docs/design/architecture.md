@@ -1,7 +1,7 @@
 # kubeink architecture
 
 - **Status:** Draft
-- **Last reviewed:** 2026-11-22
+- **Last reviewed:** 2027-01-01
 
 This document describes what kubeink is, how its parts fit together and the
 principles behind them. The reasons for each significant decision are recorded
@@ -51,6 +51,7 @@ flowchart TB
         crds["ReportProfile<br/>ClusterReport"]
         agents["kubeink-agents<br/>Python"]
         pseudo["Pseudonymisation"]
+        collectors["Collectors"]
         mcp["Read-only MCP servers"]
         sources["Kubernetes API<br/>Prometheus"]
         storage["Report storage"]
@@ -58,7 +59,8 @@ flowchart TB
     cli --> crds
     controller <--> crds
     crds <--> agents
-    sources --> mcp --> pseudo --> agents
+    sources --> collectors --> pseudo --> agents
+    collectors -.-> mcp -.-> pseudo
     agents <-->|pseudonymised data only| provider
     agents --> storage
 ```
@@ -86,7 +88,8 @@ If the agents fail, the report stays pending and the controller keeps working.
 1. A schedule or an event triggers a `ReportProfile`.
 2. The controller creates a `ClusterReport` owned by the profile.
 3. `kubeink-agents` picks it up and runs the collectors, which read the
-   Kubernetes API and Prometheus through read-only MCP servers.
+   Kubernetes API and Prometheus with read-only credentials and return
+   validated data (ADR 0016).
 4. Every identifier in the collected data is replaced by a stable alias.
 5. Specialist agents analyse each area and return structured findings.
 6. A writer agent drafts the report from the findings.
@@ -100,7 +103,10 @@ If the agents fail, the report stays pending and the controller keeps working.
 ## Agent team
 
 The agents are built with the Claude Agent SDK. Each one has a single job and
-only the tools that job needs.
+only the tools that job needs. Their tools are read-only MCP servers built on
+the same adapters as the collectors, so an agent that looks deeper into an
+area reads the same data, in the same shape and through the same
+pseudonymisation, as the report.
 
 - **Orchestrator.** Plans the report from the profile, starts the specialists
   in parallel and gathers their findings. A section that fails is marked in
