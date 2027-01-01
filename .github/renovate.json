@@ -22,6 +22,14 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\s+version: (?<currentValue>\\S+)"
       ]
+    },
+    {
+      "description": "Container images in the Go e2e tests, pinned by digest in a constant annotated with a renovate comment on the line above.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^test/e2e/.+\\.go$/"],
+      "matchStrings": [
+        "// renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\s+const \\w+ = \"[^\"@]+:(?<currentValue>[^\"@]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ]
     }
   ],
   "packageRules": [
