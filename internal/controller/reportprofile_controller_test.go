@@ -22,6 +22,8 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/prometheus/client_golang/prometheus/testutil"
+	dto "github.com/prometheus/client_model/go"
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -166,6 +168,14 @@ var _ = Describe("ReportProfile Controller", func() {
 		return report
 	}
 
+	// creationDelays returns the number and the sum of the observations of the
+	// report creation delay histogram.
+	creationDelays := func() (uint64, float64) {
+		metric := &dto.Metric{}
+		Expect(reportCreationDelay.Write(metric)).To(Succeed())
+		return metric.GetHistogram().GetSampleCount(), metric.GetHistogram().GetSampleSum()
+	}
+
 	// expectReady checks the Ready condition of profile.
 	expectReady := func(profile *kubeinkv1alpha1.ReportProfile, status metav1.ConditionStatus, reason string) *metav1.Condition {
 		ready := meta.FindStatusCondition(profile.Status.Conditions, kubeinkv1alpha1.ReportProfileConditionReady)
@@ -196,6 +206,8 @@ var _ = Describe("ReportProfile Controller", func() {
 		profile := createProfile("first-run", nil)
 		run := firstRun(profile)
 		now := run.Add(time.Minute)
+		createdBefore := testutil.ToFloat64(reportsCreated)
+		delaysBefore, delaySumBefore := creationDelays()
 
 		result, stored := reconcileAt(profile, now)
 
@@ -220,6 +232,11 @@ var _ = Describe("ReportProfile Controller", func() {
 			fmt.Sprintf("Normal ReportCreated Created report %s for the period from %s to %s", report.Name,
 				monthStart(run, -1).UTC().Format(time.RFC3339), run.UTC().Format(time.RFC3339)),
 		))
+
+		Expect(testutil.ToFloat64(reportsCreated) - createdBefore).To(Equal(1.0))
+		delays, delaySum := creationDelays()
+		Expect(delays - delaysBefore).To(Equal(uint64(1)))
+		Expect(delaySum - delaySumBefore).To(BeNumerically("~", time.Minute.Seconds()))
 	})
 
 	It("creates one report per scheduled time and records no repeated events", func() {
@@ -263,6 +280,7 @@ var _ = Describe("ReportProfile Controller", func() {
 		run := firstRun(profile)
 		existing := newReport(profile, reportName(profile.Name, run), monthStart(run, -1), run)
 		Expect(k8sClient.Create(ctx, existing)).To(Succeed())
+		createdBefore := testutil.ToFloat64(reportsCreated)
 
 		_, stored := reconcileAt(profile, run.Add(time.Minute))
 
@@ -270,6 +288,7 @@ var _ = Describe("ReportProfile Controller", func() {
 		Expect(stored.Status.LastReportName).To(Equal(existing.Name))
 		Expect(stored.Status.LastScheduleTime.Time).To(BeTemporally("==", run))
 		Expect(recordedEvents()).To(ConsistOf(eventScheduled))
+		Expect(testutil.ToFloat64(reportsCreated)).To(Equal(createdBefore), "an existing report is not counted")
 	})
 
 	It("deletes the oldest reports beyond the history limit", func() {
@@ -277,6 +296,7 @@ var _ = Describe("ReportProfile Controller", func() {
 			p.Spec.ReportHistoryLimit = new(int32(2))
 		})
 		run := firstRun(profile)
+		deletedBefore := testutil.ToFloat64(reportsDeleted)
 
 		for months := range 3 {
 			reconcileAt(profile, monthStart(run, months).Add(time.Minute))
@@ -288,6 +308,7 @@ var _ = Describe("ReportProfile Controller", func() {
 		))
 		Expect(recordedEvents()).To(ContainElement(fmt.Sprintf(
 			"Normal ReportDeleted Deleted report %s, beyond the history limit of 2", reportName(profile.Name, run))))
+		Expect(testutil.ToFloat64(reportsDeleted) - deletedBefore).To(Equal(1.0))
 	})
 
 	It("keeps reports that the profile does not own", func() {

@@ -300,6 +300,10 @@ var _ = Describe("Manager", Ordered, func() {
 				g.Expect(err).NotTo(HaveOccurred(), "Failed to retrieve logs from curl pod")
 				g.Expect(metricsOutput).NotTo(BeEmpty())
 				g.Expect(metricsOutput).To(ContainSubstring("< HTTP/1.1 200 OK"))
+				g.Expect(metricsOutput).To(ContainSubstring(`controller_runtime_reconcile_total{controller="reportprofile"`))
+				g.Expect(metricsOutput).To(ContainSubstring("kubeink_reportprofile_reports_created_total"))
+				g.Expect(metricsOutput).To(ContainSubstring("kubeink_reportprofile_reports_deleted_total"))
+				g.Expect(metricsOutput).To(ContainSubstring("kubeink_reportprofile_report_creation_delay_seconds_bucket"))
 			}
 			Eventually(verifyMetricsAvailable, 2*time.Minute).Should(Succeed())
 		})
