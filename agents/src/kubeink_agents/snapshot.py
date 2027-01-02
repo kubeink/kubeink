@@ -66,6 +66,10 @@ class Node(Model):
     allocatable: Resources
     unschedulable: bool
 
+    @property
+    def sort_key(self) -> tuple[str]:
+        return (self.name,)
+
 
 class Image(Model):
     """A container image reference, split so that each part can be pseudonymised."""
@@ -85,6 +89,10 @@ class Workload(Model):
     available: Count
     images: tuple[Image, ...]
 
+    @property
+    def sort_key(self) -> tuple[str, str, str]:
+        return (self.namespace, self.kind, self.name)
+
 
 class WorkloadRef(Model):
     kind: WorkloadKind
@@ -99,6 +107,10 @@ class Pod(Model):
     reason: Text | None = None
     restarts: Count
 
+    @property
+    def sort_key(self) -> tuple[str, str]:
+        return (self.namespace, self.name)
+
 
 class Claim(Model):
     namespace: Name
@@ -107,6 +119,10 @@ class Claim(Model):
     phase: Literal["Pending", "Bound", "Lost"]
     requested: Bytes
     capacity: Bytes | None = None
+
+    @property
+    def sort_key(self) -> tuple[str, str]:
+        return (self.namespace, self.name)
 
 
 class ObjectRef(Model):
@@ -123,6 +139,19 @@ class Event(Model):
     count: Annotated[int, Field(ge=1)]
     last_seen: UtcDatetime
 
+    @property
+    def sort_key(self) -> tuple[datetime, str, str, str, str, str, int]:
+        regarding = self.regarding
+        return (
+            self.last_seen,
+            self.namespace,
+            regarding.kind,
+            regarding.name,
+            self.reason,
+            self.note,
+            self.count,
+        )
+
 
 class NodeUsage(Model):
     node: Name
@@ -130,6 +159,14 @@ class NodeUsage(Model):
     cpu_max: Ratio
     memory_average: Ratio
     memory_max: Ratio
+
+    @property
+    def sort_key(self) -> tuple[str]:
+        return (self.node,)
+
+
+Item = Node | Workload | Pod | Claim | Event | NodeUsage
+"""An element of a list section. Its sort_key fixes the order of the list."""
 
 
 class SectionStatus(Model):
@@ -149,22 +186,10 @@ class SectionStatus(Model):
         return self
 
 
-def _check_order(field: str, keys: Sequence[tuple[str, ...]]) -> None:
-    if any(a >= b for a, b in pairwise(keys)):
+def _check_order(field: str, items: Sequence[Item]) -> None:
+    if any(a.sort_key >= b.sort_key for a, b in pairwise(items)):
         msg = f"{field} must be sorted, without duplicates"
         raise ValueError(msg)
-
-
-def _event_key(event: Event) -> tuple[datetime, str, str, str, str, str]:
-    regarding = event.regarding
-    return (
-        event.last_seen,
-        event.namespace,
-        regarding.kind,
-        regarding.name,
-        event.reason,
-        event.note,
-    )
 
 
 class Snapshot(Model):
@@ -196,13 +221,12 @@ class Snapshot(Model):
 
     @model_validator(mode="after")
     def _check_ordering(self) -> Self:
-        _check_order("nodes", [(node.name,) for node in self.nodes])
-        _check_order("workloads", [(w.namespace, w.kind, w.name) for w in self.workloads])
-        _check_order("pods", [(pod.namespace, pod.name) for pod in self.pods])
-        _check_order("storage", [(claim.namespace, claim.name) for claim in self.storage])
-        _check_order("usage", [(usage.node,) for usage in self.usage])
-        keys = [_event_key(event) for event in self.events]
-        if keys != sorted(keys):
+        _check_order("nodes", self.nodes)
+        _check_order("workloads", self.workloads)
+        _check_order("pods", self.pods)
+        _check_order("storage", self.storage)
+        _check_order("usage", self.usage)
+        if any(a.sort_key > b.sort_key for a, b in pairwise(self.events)):
             msg = "events must be sorted, first by lastSeen"
             raise ValueError(msg)
         return self

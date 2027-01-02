@@ -75,8 +75,15 @@ Conventions:
 - Every list is sorted by a fixed key, usually namespace and name, so the
   same cluster state gives the same snapshot except for `collectedAt`.
 - Strings from the cluster are capped at 1024 characters. Lists are capped
-  per section, for example 1000 events and 500 pods, and a capped section is
-  marked `Truncated`.
+  per section, and a capped section is marked `Truncated`.
+
+| Section | Limit | Items kept |
+| --- | --- | --- |
+| `nodes`, `usage` | 1000 | The first ones in the order of the list |
+| `workloads` | 2000 | The first ones in the order of the list |
+| `pods` | 500 | The first ones in the order of the list |
+| `storage` | 1000 | The first ones in the order of the list |
+| `events` | 1000 | The most recent ones |
 
 A new optional field keeps `v1alpha1`. Removing or renaming a field, or
 changing its meaning, needs a new schema version. The JSON Schema generated
@@ -85,8 +92,10 @@ date.
 
 ## Ports and collectors
 
-The core defines two ports as `typing.Protocol` classes. Each method returns
-one validated section.
+The core defines two ports as `typing.Protocol` classes. Their methods are
+asynchronous. Each one returns the validated items of one section, in any
+order, and raises on failure. The collection step sorts the items, applies the
+limits and records failures, so every adapter behaves the same.
 
 - `KubernetesSource`: `cluster()`, `nodes()`, `workloads()`, `pods()`,
   `storage()` and `events(period)`.
@@ -194,11 +203,14 @@ serialised payload is searched for every real value in the mapping:
 
 ## Failures and logs
 
-- A section that fails is marked `Failed` and the others are still
-  collected. The command exits with status 1 when no section succeeds or the
-  pre-flight check fails, and with status 2 on invalid arguments.
+- Sections are collected concurrently. One that fails is marked `Failed` and
+  the others are still collected. A source that returns duplicate items, other
+  than events, fails its section.
+- The command exits with status 1 when no section succeeds or the pre-flight
+  check fails, and with status 2 on invalid arguments.
 - Each request times out after 30 seconds and the whole collection after 5
-  minutes.
+  minutes. Sections still running at that point are marked `Failed`, and those
+  already collected are kept.
 - Logs are JSON lines on standard error. They contain aliases, counts and
   timings, never real values or response bodies.
 
