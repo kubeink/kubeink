@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Entry": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "Node",
+            "Namespace",
+            "Workload",
+            "Pod",
+            "Claim",
+            "StorageClass",
+            "Registry",
+            "Image",
+            "Tag",
+            "Host",
+            "Address",
+            "Email"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "alias": {
+          "title": "Alias",
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "alias",
+        "value"
+      ],
+      "title": "Entry",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": "v1alpha1",
+      "default": "v1alpha1",
+      "title": "Schemaversion",
+      "type": "string"
+    },
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/Entry"
+      },
+      "title": "Entries",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "entries"
+  ],
+  "title": "AliasMapping",
+  "type": "object"
+}

@@ -25,6 +25,7 @@ class Model(BaseModel):
         validate_by_alias=True,
         serialize_by_alias=True,
         hide_input_in_errors=True,
+        json_schema_serialization_defaults_required=True,
     )
 
 
