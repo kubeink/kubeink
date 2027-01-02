@@ -8,7 +8,9 @@ authors = [
     { name = "The kubeink Authors" },
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "pydantic>=2.14.4",
+]
 
 [project.urls]
 Homepage = "https://kubeink.org"
@@ -53,6 +55,12 @@ select = [
 strict = true
 warn_unreachable = true
 files = ["src", "tests"]
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
