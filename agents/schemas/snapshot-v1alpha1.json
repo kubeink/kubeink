@@ -1,0 +1,695 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Claim": {
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "maxLength": 253,
+          "minLength": 1,
+          "title": "Namespace",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 253,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "storageClass": {
+          "anyOf": [
+            {
+              "maxLength": 253,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Storageclass"
+        },
+        "phase": {
+          "enum": [
+            "Pending",
+            "Bound",
+            "Lost"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "requested": {
+          "minimum": 0,
+          "title": "Requested",
+          "type": "integer"
+        },
+        "capacity": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capacity"
+        }
+      },
+      "required": [
+        "namespace",
+        "name",
+        "storageClass",
+        "phase",
+        "requested",
+        "capacity"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "Cluster": {
+      "additionalProperties": false,
+      "properties": {
+        "kubernetesVersion": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Kubernetesversion",
+          "type": "string"
+        },
+        "platform": {
+          "enum": [
+            "kubernetes",
+            "openshift"
+          ],
+          "title": "Platform",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kubernetesVersion",
+        "platform"
+      ],
+      "title": "Cluster",
+      "type": "object"
+    },
+    "Event": {
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "maxLength": 253,
+          "minLength": 1,
+          "title": "Namespace",
+          "type": "string"
+        },
+        "regarding": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "reason": {
+          "maxLength": 128,
+          "title": "Reason",
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 1024,
+          "title": "Note",
+          "type": "string"
+        },
+        "count": {
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "lastSeen": {
+          "format": "date-time",
+          "title": "Lastseen",
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "regarding",
+        "reason",
+        "note",
+        "count",
+        "lastSeen"
+      ],
+      "title": "Event",
+      "type": "object"
+    },
+    "Image": {
+      "additionalProperties": false,
+      "description": "A container image reference, split so that each part can be pseudonymised.",
+      "properties": {
+        "registry": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Registry",
+          "type": "string"
+        },
+        "repository": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Repository",
+          "type": "string"
+        },
+        "tag": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tag"
+        },
+        "digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Digest"
+        }
+      },
+      "required": [
+        "registry",
+        "repository",
+        "tag",
+        "digest"
+      ],
+      "title": "Image",
+      "type": "object"
+    },
+    "Node": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 253,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "roles": {
+          "items": {
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Roles",
+          "type": "array"
+        },
+        "ready": {
+          "title": "Ready",
+          "type": "boolean"
+        },
+        "pressure": {
+          "items": {
+            "enum": [
+              "DiskPressure",
+              "MemoryPressure",
+              "PIDPressure"
+            ],
+            "type": "string"
+          },
+          "title": "Pressure",
+          "type": "array"
+        },
+        "kubeletVersion": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Kubeletversion",
+          "type": "string"
+        },
+        "capacity": {
+          "$ref": "#/$defs/Resources"
+        },
+        "allocatable": {
+          "$ref": "#/$defs/Resources"
+        },
+        "unschedulable": {
+          "title": "Unschedulable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "roles",
+        "ready",
+        "pressure",
+        "kubeletVersion",
+        "capacity",
+        "allocatable",
+        "unschedulable"
+      ],
+      "title": "Node",
+      "type": "object"
+    },
+    "NodeUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "node": {
+          "maxLength": 253,
+          "minLength": 1,
+          "title": "Node",
+          "type": "string"
+        },
+        "cpuAverage": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Cpuaverage",
+          "type": "number"
+        },
+        "cpuMax": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Cpumax",
+          "type": "number"
+        },
+        "memoryAverage": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Memoryaverage",
+          "type": "number"
+        },
+        "memoryMax": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Memorymax",
+          "type": "number"
+        }
+      },
+      "required": [
+        "node",
+        "cpuAverage",
+        "cpuMax",
+        "memoryAverage",
+        "memoryMax"
+      ],
+      "title": "NodeUsage",
+      "type": "object"
+    },
+    "ObjectRef": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "maxLength": 63,
+          "minLength": 1,
+          "title": "Kind",
+          "type": "string"
+        },
+        "namespace": {
+          "anyOf": [
+            {
+              "maxLength": 253,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Namespace"
+        },
+        "name": {
+          "maxLength": 253,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "namespace",
+        "name"
+      ],
+      "title": "ObjectRef",
+      "type": "object"
+    },
+    "Period": {
+      "additionalProperties": false,
+      "description": "The period a report covers: start inclusive, end exclusive.",
+      "properties": {
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "format": "date-time",
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "Period",
+      "type": "object"
+    },
+    "Pod": {
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "maxLength": 253,
+          "minLength": 1,
+          "title": "Namespace",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 253,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkloadRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "phase": {
+          "enum": [
+            "Pending",
+            "Running",
+            "Succeeded",
+            "Failed",
+            "Unknown"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "restarts": {
+          "minimum": 0,
+          "title": "Restarts",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "namespace",
+        "name",
+        "owner",
+        "phase",
+        "reason",
+        "restarts"
+      ],
+      "title": "Pod",
+      "type": "object"
+    },
+    "Resources": {
+      "additionalProperties": false,
+      "properties": {
+        "cpu": {
+          "minimum": 0,
+          "title": "Cpu",
+          "type": "integer"
+        },
+        "memory": {
+          "minimum": 0,
+          "title": "Memory",
+          "type": "integer"
+        },
+        "pods": {
+          "minimum": 0,
+          "title": "Pods",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cpu",
+        "memory",
+        "pods"
+      ],
+      "title": "Resources",
+      "type": "object"
+    },
+    "SectionStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "enum": [
+            "cluster",
+            "nodes",
+            "workloads",
+            "pods",
+            "storage",
+            "events",
+            "usage"
+          ],
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "Complete",
+            "Truncated",
+            "Failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "omitted": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Omitted",
+          "type": "integer"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        }
+      },
+      "required": [
+        "name",
+        "status",
+        "omitted",
+        "error"
+      ],
+      "title": "SectionStatus",
+      "type": "object"
+    },
+    "Workload": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "Deployment",
+            "StatefulSet",
+            "DaemonSet"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "namespace": {
+          "maxLength": 253,
+          "minLength": 1,
+          "title": "Namespace",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 253,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "desired": {
+          "minimum": 0,
+          "title": "Desired",
+          "type": "integer"
+        },
+        "ready": {
+          "minimum": 0,
+          "title": "Ready",
+          "type": "integer"
+        },
+        "available": {
+          "minimum": 0,
+          "title": "Available",
+          "type": "integer"
+        },
+        "images": {
+          "items": {
+            "$ref": "#/$defs/Image"
+          },
+          "title": "Images",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "namespace",
+        "name",
+        "desired",
+        "ready",
+        "available",
+        "images"
+      ],
+      "title": "Workload",
+      "type": "object"
+    },
+    "WorkloadRef": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "Deployment",
+            "StatefulSet",
+            "DaemonSet"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 253,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "title": "WorkloadRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The data of one report, before or after pseudonymisation.",
+  "properties": {
+    "schemaVersion": {
+      "const": "v1alpha1",
+      "default": "v1alpha1",
+      "title": "Schemaversion",
+      "type": "string"
+    },
+    "period": {
+      "$ref": "#/$defs/Period"
+    },
+    "collectedAt": {
+      "format": "date-time",
+      "title": "Collectedat",
+      "type": "string"
+    },
+    "cluster": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Cluster"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "nodes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Node"
+      },
+      "title": "Nodes",
+      "type": "array"
+    },
+    "workloads": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Workload"
+      },
+      "title": "Workloads",
+      "type": "array"
+    },
+    "pods": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Pod"
+      },
+      "title": "Pods",
+      "type": "array"
+    },
+    "storage": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Claim"
+      },
+      "title": "Storage",
+      "type": "array"
+    },
+    "events": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Event"
+      },
+      "title": "Events",
+      "type": "array"
+    },
+    "usage": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/NodeUsage"
+      },
+      "title": "Usage",
+      "type": "array"
+    },
+    "sections": {
+      "items": {
+        "$ref": "#/$defs/SectionStatus"
+      },
+      "title": "Sections",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "period",
+    "collectedAt",
+    "cluster",
+    "nodes",
+    "workloads",
+    "pods",
+    "storage",
+    "events",
+    "usage",
+    "sections"
+  ],
+  "title": "Snapshot",
+  "type": "object"
+}

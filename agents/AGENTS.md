@@ -4,8 +4,8 @@ Python multi-agent service of kubeink, built with the Claude Agent SDK. It
 picks up `ClusterReport` resources, runs the collectors against the
 Kubernetes API and Prometheus, pseudonymises the data, coordinates an
 orchestrator, specialist agents, a writer and a verifier, renders the report
-and records the result in the resource status. See `docs/design/architecture.md` at the
-repository root.
+and records the result in the resource status. See
+`docs/design/architecture.md` at the repository root.
 
 ## Commands
 
@@ -17,10 +17,13 @@ Run from `agents/`, always through uv. Never use `pip` directly.
 - Test: `uv run pytest` (fails below 90% coverage)
 - Add a runtime dependency: `uv add <package>`; a development one:
   `uv add --dev <package>`
+- Regenerate the JSON Schemas after changing a model of the snapshot or the
+  mapping: `uv run python -m kubeink_agents.schema schemas`
 
 ## Rules
 
 - Code lives in `src/kubeink_agents/` and tests in `tests/`.
+- Files in `schemas/` are generated from the models. Never edit them by hand.
 - mypy runs in strict mode: every function has full type annotations, and
   `Any` needs a justification in a comment.
 - Every external input and output (Kubernetes resources, collector results,
